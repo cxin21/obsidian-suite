@@ -1,0 +1,15 @@
+{
+  "name": "obsidian-suite-marketplace",
+  "owner": {
+    "name": "cxin21",
+    "email": "cxin21@users.noreply.github.com"
+  },
+  "plugins": [
+    {
+      "name": "obsidian-suite",
+      "source": "./",
+      "description": "Unified Obsidian vault management: 4 sub-skills (writing / lifecycle / link / kepano-tools) + 1 hub hook",
+      "version": "0.1.0"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/pre-write-guard.py\"",
+            "timeout": 10
+          }
+        ],
+        "description": "obsidian-suite hub hook: enforce vault writes go through obsidian-suite:writing (okm frontmatter required). Bypass with OBSIDIAN_BYPASS_SKILL=1.",
+        "id": "obsidian-suite:pre-write-guard"
+      }
+    ]
+  }
+}
