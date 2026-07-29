@@ -1,19 +1,34 @@
 ---
 name: obsidian-suite:link
-description: STUB (Phase 1) — Find backlinks and generate wikilink suggestions. Phase 2 fills in real logic from obsidian-link skill.
+description: "新笔记写入后自动找应 backlink 的已有笔记. Migrated from obsidian-link."
+trigger: PostToolUse:Write hook（vault 路径 + classify 完成后）
 ---
 
 # obsidian-suite:link
 
-**Status**: STUB — Phase 1 placeholder
-**Phase 2**: Migrate full logic from `~/.claude/skills/obsidian-link/SKILL.md`.
+## 触发域
+**PostToolUse:Write hook** 在 classify 完成后自动触发。
 
-## Phase 2 Roadmap
+## 职责
+1. 读新笔记（title + tags + summary）
+2. 语义匹配已有笔记
+3. 输出建议到 `00-Inbox/processed/.link-suggestions-YYYY-MM-DD.md`
+4. **不直接改 vault**——等人批准
 
-- Find backlinks for current note
-- Generate wikilink suggestions
-- Output to `processed/.link-suggestions-*` files
+## 输出格式
+```markdown
+# Link Suggestions YYYY-MM-DD
 
-## Phase 1 Behavior
+## X.md 建议 backlink 到：
+- [[30-Resources/Y]] — 匹配理由
+- [[30-Resources/Z]] — 匹配理由
+```
 
-Returns the STUB notice.
+## 不做
+- 不直接改 vault
+- 不超过 5 个建议/笔记
+- 不主动通知人
+
+## 关联
+- 由 `obsidian-suite:writing` 写新笔记后触发
+- 输出供人审核，不由 agent 直接 edit vault
