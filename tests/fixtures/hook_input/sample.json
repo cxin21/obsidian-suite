@@ -1,0 +1,9 @@
+{
+  "tool_name": "Write",
+  "tool_input": {
+    "file_path": "D:/ObsidianWorkSpace/workspace/00-Inbox/unprocessed/sample-note.md",
+    "content": "Sample hook payload used by tests/unit/test_p0_2_conftest.py."
+  },
+  "session_id": "test-session-0001",
+  "cwd": "D:/worktrees/obsidian-suite-full-migration"
+}
