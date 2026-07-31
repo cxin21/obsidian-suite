@@ -1,0 +1,112 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "obsidian-suite"
+version = "0.1.0"
+description = "Unified Obsidian vault management for Claude Code — 4 sub-skills + 1 hub hook in one plugin."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "obsidian-suite maintainers" }]
+keywords = ["obsidian", "claude-code", "vault", "plugin"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+]
+
+[project.urls]
+Homepage = "https://github.com/cxin21/obsidian-suite"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "pytest-cov",
+    "coverage[toml]",
+    "pyyaml",
+    "ruff",
+    "black",
+]
+
+[tool.setuptools]
+# The plugin ships skills (markdown) and hooks (Python scripts), not an importable
+# Python package. We still need a pyproject for test tooling — disable package
+# discovery so setuptools does not try to enumerate every file under skills/.
+packages = []
+include-package-data = false
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = [
+    "--strict-markers",
+    "--tb=short",
+    "--strict-config",
+    "-ra",
+]
+markers = [
+    "unit: fast in-process unit tests (no filesystem side effects beyond tmp dirs)",
+    "contract: interface / API contract tests",
+    "scenario: end-to-end scenario tests using fixtures",
+    "isolated_vault: tests that require an isolated Obsidian vault (sandbox copy)",
+]
+# Required so `pytest tests/...` works even when the worktree root is missing a
+# conftest.py; future tasks (P0.2, P0.3, P1.x) add conftest fixtures here.
+python_files = ["test_*.py", "*_test.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+
+[tool.coverage.run]
+branch = true
+source = ["hooks"]
+omit = [
+    "hooks/pre-write-guard.py",  # entrypoint, exercised via contract tests not unit coverage
+    "tests/*",
+    "skills/*",
+    "docs/*",
+]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_lines = [
+    "pragma: no cover",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
+    "\\.\\.\\.",
+]
+
+[tool.coverage.paths]
+source = ["hooks"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "F",   # pyflakes
+    "W",   # pycodestyle warnings
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "UP",  # pyupgrade
+]
+ignore = [
+    "E501",  # line length is enforced by formatter, not ruff
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["B011"]  # asserts are fine in tests
+
+[tool.black]
+line-length = 100
+target-version = ["py310", "py311", "py312"]
