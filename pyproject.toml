@@ -36,11 +36,17 @@ dev = [
 ]
 
 [tool.setuptools]
-# The plugin ships skills (markdown) and hooks (Python scripts), not an importable
-# Python package. We still need a pyproject for test tooling — disable package
-# discovery so setuptools does not try to enumerate every file under skills/.
-packages = []
+# The plugin ships skills (markdown) and hooks (Python scripts). The `hooks`
+# tree must be discoverable by setuptools so `import hooks.lib.canonical_path`
+# works after `pip install -e .[dev]` (P0.2 + later). Other top-level dirs
+# (skills/, docs/, tests/) are NOT packages — explicit `include` keeps
+# setuptools from trying to enumerate every markdown file under skills/.
 include-package-data = false
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["hooks", "hooks.*"]
+namespaces = true
 
 [tool.pytest.ini_options]
 minversion = "8.0"
