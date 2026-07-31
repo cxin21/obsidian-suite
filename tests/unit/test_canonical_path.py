@@ -295,3 +295,142 @@ def test_artifact_prefix_not_whitelist_for_formal(tmp_path: Path) -> None:
     sibling.write_text("---\ntitle: ok\n---\n", encoding="utf-8")
     sibling_canonical = normalize(str(sibling))
     assert classify(sibling_canonical) == VaultCategory.VAULT_FORMAL
+
+
+# ---------------------------------------------------------------------------
+# Symlink path coverage WITHOUT a real filesystem symlink
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+def test_symlink_escape_rejected_without_fs_symlink(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A symlink-like path resolves outside the parent; ``is_within`` rejects.
+
+    Companion to :func:`test_symlink_escape_rejected`: that test creates a
+    real filesystem symlink (which Windows requires admin or Developer Mode
+    to allow, so it ``pytest.skip``s on locked-down hosts). This test
+    exercises the same rejection branch WITHOUT a real symlink by
+    monkey-patching :meth:`pathlib.Path.resolve` to simulate the
+    post-resolve state of a symlink that lives inside the parent but
+    points outside.
+
+    The implementation's :func:`is_within` consults :meth:`Path.resolve`
+    on both ``child.raw`` and ``parent.raw`` and rejects paths whose
+    resolved form is outside the parent. By stubbing ``resolve`` to
+    return an outside path for a child that LITERALLY lives inside the
+    parent, we exercise exactly that branch on any host.
+    """
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+
+    raw_inside = str(vault / "escape" / "secret.md")
+    raw_vault = str(vault)
+    raw_outside_secret = str(outside / "secret.md")
+
+    real_resolve = Path.resolve
+
+    def fake_resolve(self: Path) -> Path:
+        """Stub ``resolve``: only redirect the symlink-shaped path.
+
+        Any unrelated :meth:`Path.resolve` call (e.g. ``tmp_path.resolve``
+        inside other fixtures) falls through to the real implementation so
+        the test stays scoped to the single stubbed path.
+        """
+        if str(self) == raw_inside:
+            return type(self)(raw_outside_secret)
+        return real_resolve(self)
+
+    monkeypatch.setattr(Path, "resolve", fake_resolve)
+
+    parent = normalize(raw_vault)
+    child = normalize(raw_inside)
+
+    # After resolve, child is outside parent — ``is_within`` must reject.
+    assert not is_within(child, parent), (
+        f"is_within must reject {child.canonical!r} when Path.resolve() "
+        f"returns a location outside {parent.canonical!r}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# is_artifact_filename negative cases
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+def test_artifact_filename_regular_markdown_returns_false() -> None:
+    """``regular.md`` is not an artifact filename."""
+    assert is_artifact_filename("regular.md") is False
+
+
+@pytest.mark.unit
+def test_artifact_filename_link_suggestions_without_leading_dot_returns_false() -> None:
+    """``link-suggestions-x.md`` (no leading dot) is not an artifact filename.
+
+    The artifact patterns are anchored to the leading ``.`` (e.g.
+    ``.link-suggestions-*``). Without the dot, the basename is just a
+    regular markdown file and must NOT match. This defends against a
+    future pattern refactor that accidentally drops the dot prefix and
+    over-matches ordinary notes.
+    """
+    assert is_artifact_filename("link-suggestions-x.md") is False
+
+
+# ---------------------------------------------------------------------------
+# configure_vault_root error paths
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+def test_configure_vault_root_rejects_non_path() -> None:
+    """``configure_vault_root`` raises :class:`TypeError` on a non-``Path``."""
+    # Pass a plain ``str`` (the most likely caller mistake) — the function
+    # must refuse with TypeError, not silently coerce.
+    with pytest.raises(TypeError):
+        configure_vault_root("/some/absolute/string/path")  # type: ignore[arg-type]
+
+
+@pytest.mark.unit
+def test_configure_vault_root_rejects_relative_path(tmp_path: Path) -> None:
+    """``configure_vault_root`` raises :class:`ValueError` on a relative ``Path``."""
+    # A relative Path object is technically a Path instance, so the type
+    # check passes; the absolute-ness check must catch this and refuse.
+    relative = Path("relative/vault")
+    # Sanity guard: the test itself is only meaningful if the path really
+    # is relative on this host.
+    assert not relative.is_absolute()
+    with pytest.raises(ValueError):
+        configure_vault_root(relative)
+
+
+# ---------------------------------------------------------------------------
+# classify: fail-closed NON_VAULT default
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.unit
+def test_classify_without_vault_root() -> None:
+    """``classify`` returns :class:`NON_VAULT` when no vault root is configured.
+
+    Locks the fail-closed default: until :func:`configure_vault_root` has
+    been called, every path classifies as :class:`NON_VAULT`. This is a
+    deliberate safety default so a caller that forgets to configure the
+    root cannot accidentally classify arbitrary paths as
+    :class:`VAULT_FORMAL`. The autouse ``_reset_vault_root`` fixture
+    already guarantees this state, but we make the assertion explicit so
+    a future refactor cannot silently break the contract.
+    """
+    # Belt-and-braces: the fixture already nulled the global, but we
+    # reset here too so the test fails loudly if the fixture is ever
+    # changed in a way that loses this property.
+    canonical_path._VAULT_ROOT = None
+    target = normalize("D:/Vault/note.md")
+    assert classify(target) == VaultCategory.NON_VAULT
+    # And an obvious inside-vault path is ALSO NON_VAULT without a root,
+    # proving the default is independent of where the path happens to
+    # point on disk.
+    assert classify(normalize("D:/ObsidianWorkSpace/workspace/note.md")) == VaultCategory.NON_VAULT
