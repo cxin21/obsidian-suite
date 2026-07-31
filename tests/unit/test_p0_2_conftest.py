@@ -269,3 +269,32 @@ def test_purge_run_artifacts_idempotent_on_missing_vault(
     nonexistent = tmp_path / "no-such-vault"
     assert not nonexistent.exists()
     purge_run_artifacts(nonexistent, "any-run-id")  # must not raise
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "empty_run_id",
+    ["", "   ", "\t", "\n", " \t \n "],
+    ids=["empty", "spaces", "tab", "newline", "mixed-whitespace"],
+)
+def test_purge_run_artifacts_refuses_empty_run_id(
+    tmp_vault: Path, purge_run_artifacts, empty_run_id: str
+) -> None:
+    """An empty (or whitespace-only) `run_id` must raise ValueError.
+
+    Rationale: an empty string is a substring of every path.name, so a purge
+    with ``run_id=""`` would silently delete the entire vault. The brief
+    mandates "files matching `run_id` markers" — an empty marker is not a
+    marker. This test guards against that footgun.
+    """
+    # Pre-seed a few files so the absence of a guard would be observable.
+    (tmp_vault / "note-a.md").write_text("a", encoding="utf-8")
+    (tmp_vault / "note-b.md").write_text("b", encoding="utf-8")
+    (tmp_vault / "subdir").mkdir()
+    (tmp_vault / "subdir" / "deep.md").write_text("d", encoding="utf-8")
+    with pytest.raises(ValueError):
+        purge_run_artifacts(tmp_vault, empty_run_id)
+    # Vault must be untouched — the refused call should not have side effects.
+    assert (tmp_vault / "note-a.md").exists()
+    assert (tmp_vault / "note-b.md").exists()
+    assert (tmp_vault / "subdir" / "deep.md").exists()

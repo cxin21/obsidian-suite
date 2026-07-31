@@ -143,6 +143,10 @@ def _purge_run_artifacts(vault: Path, run_id: str) -> None:
 
     Safety contract (enforced):
 
+    * Raises :class:`ValueError` if ``run_id`` is empty or whitespace-only
+      — the empty string is a substring of every path name, so an empty
+      marker would silently wipe the entire vault. An empty marker is not
+      a marker.
     * Raises :class:`ValueError` if ``run_id`` is an absolute path
       (i.e. pointed outside the vault).
     * Raises :class:`ValueError` if ``run_id`` contains a ``..`` traversal
@@ -154,6 +158,16 @@ def _purge_run_artifacts(vault: Path, run_id: str) -> None:
     Files and directories whose names do NOT contain ``run_id`` are left
     untouched. Missing vault is a no-op (idempotent).
     """
+    # Refuse empty / whitespace-only markers FIRST, before any other
+    # check or filesystem traversal. ``""`` is a substring of every
+    # path.name, so a purge with an empty marker would silently delete
+    # the entire vault. An empty marker is not a marker.
+    if not run_id or not run_id.strip():
+        raise ValueError(
+            f"run_id must be a non-empty, non-whitespace marker "
+            f"(got {run_id!r}); an empty marker would match every "
+            f"path in the vault and wipe it."
+        )
     # Reject absolute paths (the marker is supposed to be a substring, not a path).
     if Path(run_id).is_absolute():
         raise ValueError(
