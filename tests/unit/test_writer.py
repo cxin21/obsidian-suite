@@ -113,6 +113,12 @@ VALID_UNTIL_DEFAULT_DAYS: int = 90
 # Diagnostic codes owned by the writer module.
 OSW_202: str = "OSW-202"  # same-name conflict on create
 OSW_205: str = "OSW-205"  # source hash conflict on update
+OSW_207: str = "OSW-207"  # writer not configured
+OSW_208: str = "OSW-208"  # empty normalized slug
+OSW_209: str = "OSW-209"  # invalid destination intent
+OSW_210: str = "OSW-210"  # invalid note type
+OSW_211: str = "OSW-211"  # missing artifact fields
+OSW_212: str = "OSW-212"  # missing explicit target
 
 
 # ---------------------------------------------------------------------------
@@ -302,14 +308,14 @@ def test_dry_run_does_not_write_files_or_persist_ticket(vault_setup: Path, tmp_p
     assert result.content.startswith("---\n")
     assert result.content_sha256 == _sha256(result.content)
     # No file was written to the vault.
-    assert not any(vault.rglob("*.md")), (
-        f"dry_run must not write to the vault, but found files: " f"{list(vault.rglob('*.md'))}"
-    )
+    assert not any(
+        vault.rglob("*.md")
+    ), f"dry_run must not write to the vault, but found files: {list(vault.rglob('*.md'))}"
     # The ticket's state_path does not exist on disk.
     assert isinstance(result.ticket, Ticket)
-    assert not result.ticket.state_path.exists(), (
-        f"dry_run must not persist a ticket; state_path " f"{result.ticket.state_path!r} exists"
-    )
+    assert (
+        not result.ticket.state_path.exists()
+    ), f"dry_run must not persist a ticket; state_path {result.ticket.state_path!r} exists"
 
 
 # ---------------------------------------------------------------------------
@@ -413,10 +419,9 @@ def test_concurrent_source_hash_conflict_blocks_update(vault_setup: Path, tmp_pa
 
     with pytest.raises(WriterError) as exc_info:
         build(req)
-    assert exc_info.value.code == OSW_205, (
-        f"expected OSW-205 for source hash conflict, got "
-        f"{exc_info.value.code!r}: {exc_info.value}"
-    )
+    assert (
+        exc_info.value.code == OSW_205
+    ), f"expected OSW-205 for source hash conflict, got {exc_info.value.code!r}: {exc_info.value}"
 
 
 # ---------------------------------------------------------------------------
@@ -456,10 +461,9 @@ def test_valid_until_override_with_iso_date(vault_setup: Path) -> None:
     _, dto = render_markdown(req)
 
     assert isinstance(dto, FormalNote)
-    assert dto.valid_until == override, (
-        f"explicit valid_until should be honored; got {dto.valid_until!r}, "
-        f"expected {override!r}"
-    )
+    assert (
+        dto.valid_until == override
+    ), f"explicit valid_until should be honored; got {dto.valid_until!r}, expected {override!r}"
 
 
 # ---------------------------------------------------------------------------
@@ -590,9 +594,9 @@ def test_artifact_render_includes_target_frontmatter(vault_setup: Path) -> None:
     missing = required - set(parsed.keys())
     assert not missing, f"missing required artifact keys: {sorted(missing)}"
     # target must reflect the artifact_target from the request.
-    assert parsed["target"] == "20-Areas/some-area.md", (
-        f"artifact target must equal the request's artifact_target; " f"got {parsed['target']!r}"
-    )
+    assert (
+        parsed["target"] == "20-Areas/some-area.md"
+    ), f"artifact target must equal the request's artifact_target; got {parsed['target']!r}"
     # kind is the artifact_kind.
     assert parsed["kind"] == ".link-suggestions"
     # The DTO type is Artifact.
@@ -632,10 +636,9 @@ def test_same_name_conflict_returns_path_uniqueness_error(
     # A second create with the same title must raise OSW-202.
     with pytest.raises(WriterError) as exc_info:
         build(req)
-    assert exc_info.value.code == OSW_202, (
-        f"expected OSW-202 for same-name conflict, got "
-        f"{exc_info.value.code!r}: {exc_info.value}"
-    )
+    assert (
+        exc_info.value.code == OSW_202
+    ), f"expected OSW-202 for same-name conflict, got {exc_info.value.code!r}: {exc_info.value}"
 
 
 # ---------------------------------------------------------------------------
@@ -680,9 +683,9 @@ def test_windows_path_normalization_in_target(vault_setup: Path, tmp_path: Path)
     # And it ends with the .md filename derived from the title slug.
     slug = _slug("Backslash Path")
     today = date.today().isoformat()
-    assert canonical.endswith(f"{today}-{slug}.md"), (
-        f"canonical target should end with '{today}-{slug}.md'; " f"got {canonical!r}"
-    )
+    assert canonical.endswith(
+        f"{today}-{slug}.md"
+    ), f"canonical target should end with '{today}-{slug}.md'; got {canonical!r}"
 
 
 # ---------------------------------------------------------------------------
@@ -721,3 +724,84 @@ def test_dry_run_ticket_cannot_be_consumed(vault_setup: Path, tmp_path: Path) ->
         f"consume() of a dry-run ticket must raise OSW-101 (missing); "
         f"got {exc_info.value.code!r}: {exc_info.value}"
     )
+
+
+@pytest.mark.unit
+def test_writer_not_configured_raises_osw_207(
+    vault_setup: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Building without writer configuration reports OSW-207."""
+    import hooks.lib.writer as writer
+
+    monkeypatch.setattr(writer, "_VAULT_ROOT", None)
+    with pytest.raises(WriterError) as exc_info:
+        build(_make_formal_request(dry_run=True))
+    assert exc_info.value.code == OSW_207
+
+
+@pytest.mark.unit
+def test_empty_slug_raises_osw_208(vault_setup: Path) -> None:
+    """A title that normalizes to no supported characters reports OSW-208."""
+    with pytest.raises(WriterError) as exc_info:
+        build(_make_formal_request(title="!!!", dry_run=True))
+    assert exc_info.value.code == OSW_208
+
+
+@pytest.mark.unit
+def test_invalid_destination_intent_raises_osw_209(vault_setup: Path) -> None:
+    """An unsupported destination intent reports OSW-209."""
+    with pytest.raises(WriterError) as exc_info:
+        build(_make_formal_request(destination_intent="unknown", dry_run=True))
+    assert exc_info.value.code == OSW_209
+
+
+@pytest.mark.unit
+def test_invalid_note_type_raises_osw_210(vault_setup: Path) -> None:
+    """An unsupported note type reports OSW-210."""
+    req = _make_formal_request(dry_run=True)
+    invalid_req = WriteRequest(
+        title=req.title,
+        body=req.body,
+        tags=req.tags,
+        source=req.source,
+        note_type="unknown",  # type: ignore[arg-type]
+        destination_intent=req.destination_intent,
+        dry_run=True,
+    )
+    with pytest.raises(WriterError) as exc_info:
+        build(invalid_req)
+    assert exc_info.value.code == OSW_210
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("artifact_kind", "artifact_target"),
+    [("", "10-Projects/foo.md"), (".link-suggestions", "")],
+)
+def test_missing_artifact_fields_raise_osw_211(
+    vault_setup: Path, artifact_kind: str, artifact_target: str
+) -> None:
+    """Artifact writes missing either required artifact field report OSW-211."""
+    with pytest.raises(WriterError) as exc_info:
+        build(
+            _make_artifact_request(
+                artifact_kind=artifact_kind,
+                artifact_target=artifact_target,
+                dry_run=True,
+            )
+        )
+    assert exc_info.value.code == OSW_211
+
+
+@pytest.mark.unit
+def test_missing_explicit_target_raises_osw_212(vault_setup: Path) -> None:
+    """Explicit destination without explicit_target reports OSW-212."""
+    with pytest.raises(WriterError) as exc_info:
+        build(
+            _make_formal_request(
+                destination_intent="explicit",
+                explicit_target=None,
+                dry_run=True,
+            )
+        )
+    assert exc_info.value.code == OSW_212

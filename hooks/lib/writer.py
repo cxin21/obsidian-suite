@@ -74,7 +74,9 @@ Public surface (exact contract from the brief):
 from __future__ import annotations
 
 import hashlib
+import os
 import re
+import sys
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -121,6 +123,24 @@ OSW_205: Final = "OSW-205"
 
 #: Source file does not exist for an update.
 OSW_206: Final = "OSW-206"
+
+#: Writer configuration has not been initialized.
+OSW_207: Final = "OSW-207"
+
+#: Title normalization produced an empty filename slug.
+OSW_208: Final = "OSW-208"
+
+#: Destination intent is not supported.
+OSW_209: Final = "OSW-209"
+
+#: Note type is not supported.
+OSW_210: Final = "OSW-210"
+
+#: Artifact write is missing artifact_kind or artifact_target.
+OSW_211: Final = "OSW-211"
+
+#: Explicit destination is missing explicit_target.
+OSW_212: Final = "OSW-212"
 
 # ---------------------------------------------------------------------------
 # Module-level constants
@@ -289,7 +309,7 @@ def _vault_root() -> Path:
     if _VAULT_ROOT is None:
         raise WriterError(
             "writer not configured: call configure_writer(vault_root=...) first",
-            code=OSW_205,
+            code=OSW_207,
         )
     return _VAULT_ROOT
 
@@ -325,7 +345,7 @@ def _render_filename(title: str, today: date | None = None) -> str:
         raise WriterError(
             f"title {title!r} produces an empty slug after normalization; "
             "supply a title with at least one alphanumeric or CJK character",
-            code=OSW_205,
+            code=OSW_208,
         )
     return f"{today.isoformat()}-{slug}{_EXTENSION}"
 
@@ -341,7 +361,7 @@ def _resolve_directory(req: WriteRequest) -> str:
         if not req.explicit_target:
             raise WriterError(
                 "explicit_target is required when destination_intent='explicit'",
-                code=OSW_205,
+                code=OSW_212,
             )
         # Normalize separators; ``normalize`` collapses ``.``/``..`` too.
         return normalize(req.explicit_target).canonical
@@ -349,7 +369,7 @@ def _resolve_directory(req: WriteRequest) -> str:
     if directory is None:
         raise WriterError(
             f"unknown destination_intent: {req.destination_intent!r}",
-            code=OSW_205,
+            code=OSW_209,
         )
     return directory
 
@@ -379,8 +399,6 @@ _IS_WINDOWS: bool = False  # set in _init_module() below
 def _init_module() -> None:
     """Initialize platform-dependent module constants."""
     global _IS_WINDOWS
-    import sys
-
     _IS_WINDOWS = sys.platform == "win32"
 
 
@@ -419,12 +437,12 @@ def _build_artifact_dto(req: WriteRequest) -> Artifact:
     if not req.artifact_kind:
         raise WriterError(
             "artifact_kind is required when note_type='artifact'",
-            code=OSW_205,
+            code=OSW_211,
         )
     if not req.artifact_target:
         raise WriterError(
             "artifact_target is required when note_type='artifact'",
-            code=OSW_205,
+            code=OSW_211,
         )
     today = _today()
     # validate_artifact raises FrontmatterError(OSW-201) on invalid
@@ -440,7 +458,7 @@ def _build_artifact_dto(req: WriteRequest) -> Artifact:
         )
     except Exception as exc:  # FrontmatterError; re-raise as WriterError
         # Preserve the diagnostic code; only rewrap if it has one.
-        code = getattr(exc, "code", OSW_205)
+        code = getattr(exc, "code", OSW_211)
         raise WriterError(str(exc), code=code) from exc
 
 
@@ -454,8 +472,8 @@ def render_markdown(req: WriteRequest) -> tuple[str, FormalNote | Artifact]:
 
     - ``OSW-201`` — invalid filename characters in ``artifact_target``
       (re-raised from :mod:`hooks.lib.frontmatter`).
-    - ``OSW-205`` — missing required fields (artifact_kind /
-      artifact_target) or empty slug after normalization.
+    - ``OSW-210`` — unsupported ``note_type``.
+    - ``OSW-211`` — missing ``artifact_kind`` or ``artifact_target``.
     """
     if req.note_type == "formal":
         note = _build_formal_dto(req)
@@ -467,7 +485,7 @@ def render_markdown(req: WriteRequest) -> tuple[str, FormalNote | Artifact]:
         return content, artifact
     raise WriterError(
         f"unknown note_type: {req.note_type!r}",
-        code=OSW_205,
+        code=OSW_210,
     )
 
 
@@ -526,7 +544,7 @@ def _check_source_hash(req: WriteRequest, absolute_path: Path) -> str:
     actual_sha = _sha256(actual_content)
     if actual_sha != req.source_sha256:
         raise WriterError(
-            f"source hash conflict: presented={req.source_sha256!r}, " f"actual={actual_sha!r}",
+            f"source hash conflict: presented={req.source_sha256!r}, actual={actual_sha!r}",
             code=OSW_205,
         )
     return actual_content
@@ -654,7 +672,7 @@ def build(req: WriteRequest) -> WriteResult:
     content_sha256 = _sha256(content)
 
     # 4. Branch on operation.
-    absolute_target = _vault_root() / canonical_target.canonical.replace("/", _SEPARATOR)
+    absolute_target = _vault_root() / canonical_target.canonical.replace("/", os.sep)
 
     if req.dry_run:
         # Dry-run: return a synthetic ticket; do not persist.
@@ -709,12 +727,6 @@ def build(req: WriteRequest) -> WriteResult:
     )
 
 
-# Platform-aware path separator for absolute-target reconstruction.
-import os as _os  # noqa: E402
-
-_SEPARATOR: str = _os.sep
-
-
 __all__ = [
     "DestinationIntentT",
     "INVALID_FILENAME_CHARS",
@@ -723,6 +735,12 @@ __all__ = [
     "OSW_202",
     "OSW_205",
     "OSW_206",
+    "OSW_207",
+    "OSW_208",
+    "OSW_209",
+    "OSW_210",
+    "OSW_211",
+    "OSW_212",
     "VALID_UNTIL_DEFAULT_DAYS",
     "WriteRequest",
     "WriteResult",
