@@ -1,0 +1,44 @@
+name: obsidian-suite tests
+
+on:
+  push:
+    branches: [main, feat/**]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: ruff
+        run: py -3 -m ruff check hooks tests
+      - name: black
+        run: py -3 -m black --check --line-length 100 hooks tests
+      - name: pytest with coverage
+        run: py -3 -m pytest --cov=hooks/lib --cov-report=term --cov-fail-under=80 -q
+      - name: contract tests
+        run: py -3 -m pytest tests/contract -q
+
+  # publish step intentionally commented; requires explicit human action.
+  # publish:
+  #   needs: test
+  #   if: github.event_name == 'push' && contains(github.ref, 'refs/tags/v')
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - run: pip install comfy-cli
+  #     - run: comfy node publish
+  #       env:
+  #         REGISTRY_ACCESS_TOKEN: ${{ secrets.REGISTRY_ACCESS_TOKEN }}
