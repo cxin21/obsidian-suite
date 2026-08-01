@@ -1,224 +1,101 @@
 ---
 name: obsidian-suite:lifecycle
-description: "笔记生命周期 hub：classify (PARA + OKM) + consolidate (合并/归档) + report (仪表盘). Bounded ops; no silent moves. Migrated from obsidian-classify + obsidian-consolidate + obsidian-report."
+description: "笔记生命周期 hub：classify (PARA + OKM) + consolidate (合并/归档) + report (仪表盘) 三合一. Migrated from obsidian-classify + obsidian-consolidate + obsidian-report."
 domain: PostToolUse:Write hook + Stop hook + user prompt
 ---
 
 # obsidian-suite:lifecycle
 
-**Hub routing.** Three bounded ops, each with a deterministic artifact
-schema. The hub itself emits **no destructive move** — high-confidence
-classify results emit a `lifecycle-move-proposal` artifact; the
-operator approves before any file is touched.
+**Hub 路由**：根据触发器决定走哪个子逻辑。
 
-| Op | Trigger | Output artifact | Side effects |
-|---|---|---|---|
-| `classify` | PostToolUse:Write (vault note) | `00-Inbox/processed/.lifecycle-move-proposal-*.md` (high confidence) **or** `00-Inbox/pending_review/<source>.md` (low confidence) | NONE on high-confidence (proposal only); NONE on low-confidence |
-| `consolidate` | Stop hook (or "consolidate") | `00-Inbox/pending_review/.lifecycle-merge-plan-*.md` | NONE — merge plan only, no deletions |
-| `report` | Stop hook (after consolidate) or "generate report" | `00-Inbox/processed/.lifecycle-report-*.md` | NONE — read-only aggregation |
-
-**Stop gate** is **advisory** (`OSL-030` lives in
-`hooks/stop_decision_coverage.py`); the real block on uncommitted
-critical-path changes without a decision note is owned by that hook.
-
----
-
-## §1 Op `classify`
-
-### Trigger
-- **PostToolUse:Write** hook (`OSL-001` reminder) — fires after
-  `obsidian-suite:writing` writes a vault note and the frontmatter
-  parses cleanly.
-- User prompt: "classify this note" / "PARA placement".
-
-### Inputs
-- Frontmatter fields: `title`, `tags`, `summary`, `confidence`, `okm`,
-  `created`, `valid_until`.
-- Body: first 200 lines (the classifier never reads past the body
-  excerpt — long bodies are streamed).
-
-### Output artifact (high confidence, `confidence >= 0.7`)
-Path: `00-Inbox/processed/.lifecycle-move-proposal-YYYY-MM-DD-<slug>.md`.
-
-Frontmatter schema (locked):
-
-```yaml
----
-artifact: obsidian-suite
-kind: lifecycle-move-proposal
-target: 10-Projects/example.md
-source: 00-Inbox/unprocessed/example.md
-created: 2026-07-31
-confidence: 0.82
-rationale: "deadline-bound, scope < 1 month"
-para: 10-Projects
-okm: dated
----
-```
-
-Body: human-readable summary of the proposed move.
-
-**The skill NEVER moves the source file.** The PreToolUse:Write guard
-(`OSW-301..OSW-303`) blocks any direct write to the target path; the
-operator must run the proposal through `obsidian-suite:writing` (which
-issues a ticket-bound Create) for the move to actually happen.
-
-### Output (low confidence, `confidence < 0.7`)
-Path: `00-Inbox/pending_review/<source-basename>.md` — same shape as
-the source, with an added `pending_review: true` field. **No move
-artifact is emitted**; the source stays where it is until a human
-reviews.
-
-### Failure codes
-- `OSL-101` — low-confidence without pending_review (the skill tried
-  to silently drop a note). Hard fail; the artifact MUST land under
-  `pending_review/` or the operator must approve manually.
-- `OSL-102` — occupied target (target file already exists). The
-  proposal is NOT emitted; the operator must resolve the conflict.
-
-### Implementation surface
-- `hooks/lib/lifecycle_prose.py::classify_op` — the classifier
-  dispatcher; returns either a `MoveProposal` (high confidence) or
-  the routing string `"pending_review:<source>"` (low confidence).
-- `hooks/lib/lifecycle_prose.py::render_move_proposal` — render the
-  proposal artifact.
-
----
-
-## §2 Op `consolidate`
-
-### Trigger
-- **Stop hook** (after the lifecycle+link runs in the post-write
-  pipeline complete).
-- User prompt: "consolidate" / "merge notes" / "weekly cleanup".
-
-### Inputs
-- Whole-week scan of `00-Inbox/unprocessed/` and `30-Resources/`.
-- Pending-review queue from the previous week.
-
-### Output artifact
-Path: `00-Inbox/pending_review/.lifecycle-merge-plan-YYYY-MM-DD.md`.
-
-Frontmatter schema (locked):
-
-```yaml
----
-artifact: obsidian-suite
-kind: lifecycle-merge-plan
-created: 2026-07-31
-sources:
-  - 30-Resources/a.md
-  - 30-Resources/b.md
-target: 30-Resources/canonical.md
----
-```
-
-Body: per-source short rationale + decision criteria.
-
-### Hard constraints
-- **dry-run only.** The skill never deletes or moves source files.
-- **Source preservation.** All sources listed in the plan remain
-  in place until the operator executes each merge manually.
-- **No cross-PARA moves without an explicit target.** The plan may
-  propose cross-PARA moves, but the operator must approve each one.
-
-### Failure codes
-- `OSL-103` — source and target PARA mismatch without explicit
-  override. (No implementation today — flagged for future hardening.)
-
-### Implementation surface
-- `hooks/lib/lifecycle_prose.py::consolidate_merge_plan` — builds the
-  plan DTO.
-- `hooks/lib/lifecycle_prose.py::render_merge_plan` — renders the
-  artifact.
-
----
-
-## §3 Op `report`
-
-### Trigger
-- **Stop hook** after `consolidate`.
-- User prompt: "generate report" / "vault dashboard" / "weekly report".
-
-### Inputs
-- Counts derived from the vault:
-  - `inbox` — file count under `00-Inbox/unprocessed/`.
-  - `pending_review` — file count under `00-Inbox/pending_review/`.
-  - `expired` — formal notes past `valid_until`.
-  - `unresolved_decisions` — from
-    `hooks.lib.critical_changes.unresolved_critical_changes`.
-  - `link_gaps` — produced by `obsidian-suite:link`.
-
-### Output artifact
-Path: `00-Inbox/processed/.lifecycle-report-YYYY-MM-DD.md`.
-
-Frontmatter schema (locked):
-
-```yaml
----
-artifact: obsidian-suite
-kind: lifecycle-report
-created: 2026-07-31
-window: 7d
-counts:
-  inbox: 12
-  pending_review: 3
-  expired: 1
-  unresolved_decisions: 2
-  link_gaps: 4
----
-```
-
-Body: per-bucket callouts + a one-line trend.
-
-### Hard constraints
-- **Read-only.** The skill never edits vault notes from the report op.
-- **No proactive push.** The report is rendered to a vault file;
-  chat-side summary is opt-in via "show report summary".
-
-### Failure codes
-- (None currently — read-only path.)
-
-### Implementation surface
-- `hooks/lib/lifecycle_prose.py::report_aggregates` — counts.
-- `hooks/lib/lifecycle_prose.py::render_report` — renders the
-  artifact.
-- `hooks/lib/lifecycle_prose.py::stop_advisory` — the advisory
-  payload shape the Stop hook consumes for the clean-state summary.
-
----
-
-## §4 Cross-cutting
-
-### Determinism
-- All artifacts render with stable YAML (sort_keys=False,
-  allow_unicode=True); the same input produces the same byte output.
-- The slug is `created.isoformat()` (YYYY-MM-DD).
-
-### Bypass
-- `OBSIDIAN_SUITE_STOP_BYPASS=1` disables the Stop hard block. The
-  hub itself has no bypass; classify / consolidate / report all run
-  to completion regardless of bypass state.
-
-### Failure-code ownership
-| Code | Owner |
+| Trigger | Routes To |
 |---|---|
-| `OSL-001` | `hooks/post_write_lifecycle.py` (post-write reminder) |
-| `OSL-010` | `hooks/post_edit_critical_rules.py` (post-edit reminder) |
-| `OSL-020` | `hooks/pre_compact_decisions.py` (pre-compact hint) |
-| `OSL-030` | `hooks/stop_decision_coverage.py` (Stop hard block) |
-| `OSL-101` | this hub (low-confidence without pending_review) |
-| `OSL-102` | this hub (occupied target) |
+| PostToolUse:Write hook（vault 新笔记） | **classify** 子逻辑 |
+| Stop hook（session 结束） | **consolidate** 子逻辑 |
+| 用户说"生成报告/仪表盘" | **report** 子逻辑 |
 
 ---
 
-## §5 Anti-patterns (hard bans)
+## 子逻辑 1: classify
 
-- ❌ **No silent moves.** A `lifecycle-move-proposal` is the only
-  way a note can leave `00-Inbox/unprocessed/`; the proposal must be
-  approved and routed through `obsidian-suite:writing`.
-- ❌ **No silent drops.** Low-confidence notes MUST land under
-  `pending_review/`. A note that fails to route is a bug.
-- ❌ **No consolidation execution.** Consolidate emits a plan; the
-  operator runs the plan.
-- ❌ **No report-side edits.** The report op is read-only.
+**触发域**: PostToolUse:Write hook，vault 新笔记写入后自动。
+
+**职责**:
+1. 读新笔记内容
+2. 判断 PARA（决策树见 D:/ObsidianWorkSpace/workspace/docs/FILE-ROUTING-GUIDE.md §1）：有截止→Projects / 长期→Areas / 主题→Resources / 过期→Archive
+3. 判断 OKM：永恒→timeless / 时间戳→dated / 索引→pointer
+4. 生成 tags(3-5) + summary(5句)
+5. 校验 area ∈ D:/ObsidianWorkSpace/workspace/docs/area-registry.md；不在 → 按 area-registry.md「新增 area」流程先记 log.md 一条，再在 registry 追加（dry 检查），通过后才继续
+6. confidence ≥ 0.7 → mv 到正式目录
+7. confidence < 0.7 → 留 pending_review
+
+**frontmatter 更新**:
+```yaml
+para: 10-Projects|20-Areas|30-Resources|40-Archive
+area: <聚类名>
+confidence: 0-1
+okm: timeless|dated|pointer
+kind: knowledge|decision|pointer|plan  # 知识层禁 change/evidence/log
+valid_until: YYYY-MM-DD  # okm: dated 时必填，否则 pre-write-guard deny
+```
+
+**不做**: 不改正文 / 不建子目录 / 不删任何内容
+
+**失败回退**: mv 失败 → 留 unprocessed，下次再试
+
+---
+
+## 子逻辑 2: consolidate
+
+**触发域**: Stop hook，session 结束时自动触发。
+
+**职责**:
+1. 扫描本周新增笔记
+2. 检测：重复主题 / 矛盾 / 可合并 / 应归档
+3. 生成 dry_run 计划
+4. 写到 `00-Inbox/pending_review/.consolidate-plan-YYYY-MM-DD.md`
+
+**强制约束**:
+- dry_run=true（不直接改 vault）
+- 合并保留 .history/ 备份
+- 删除操作列清单（人批准才执行）
+- 跨 PARA 移动列清单（人批准才执行）
+
+**不做**: 不直接执行 / 不改正式目录 / 不删任何内容
+
+---
+
+## 子逻辑 3: report
+
+**触发域**: Stop hook（consolidate 之后）或用户说"生成报告"。
+
+**职责**: 生成 vault 仪表盘：
+1. **健康度**：总笔记 / PARA 分布 / OKM 分布 / avg confidence / 僵尸数
+2. **本周活动**：新增 / agent 分类数 / consolidate 计划 / 待 review
+3. **进化趋势**：本月 vs 上月
+4. **知识保鲜巡检**（2026-08-01 起）：扫描全部笔记，列出：
+   - 🔴 **过期项**：`okm: dated` 且 `valid_until < today`（含 dated 无 valid_until）
+   - 🟠 **缺项**：dated 无 valid_until / 缺 `kind`（存量债）
+   处置三选一：**刷新**（续期 valid_until）/ **取代**（建 supersedes 链标旧）/ **归档**（移 40-Archive 或删）
+
+**输出**:
+- 文件：`00-Inbox/processed/.weekly-report-YYYY-MM-DD.md`
+- Chat：3-5 行摘要
+
+**Chat 模板**:
+```
+📊 Vault Report (YYYY-MM-DD)
+总 N (+M) | PARA P/A/R/Arc | OKM t%/d%/p%
+avg confidence 0.XX | 僵尸 N
+⏸ N 待review | ⏸ N 待批准 | ⚠️ N 过期
+趋势：一句话
+```
+
+**不做**: 不改 vault / 不主动推送
+
+---
+
+## 关联
+- 由 `obsidian-suite:writing` 触发 classify
+- 在 Stop hook 串行：consolidate → report
+- **Phase 2 实现**: hub hook 接管 PostToolUse:Write + Stop 事件路由

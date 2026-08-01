@@ -1,8 +1,0 @@
-{
-  "tool_name": "Write",
-  "tool_input": {
-    "file_path": "${VAULT}/.obsidian/plugins/obsidian-suite/main.js",
-    "content": "// internal plugin source — no frontmatter expected"
-  },
-  "obsidian_suite": {}
-}

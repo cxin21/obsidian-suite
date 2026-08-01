@@ -3,68 +3,16 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Write|Edit",
+        "matcher": "Write",
         "hooks": [
           {
             "type": "command",
-            "command": "py -3 \"${CLAUDE_PLUGIN_ROOT}/hooks/pre_write_guard.py\"",
+            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/pre-write-guard.py\"",
             "timeout": 10
           }
         ],
         "description": "obsidian-suite hub hook: enforce vault writes go through obsidian-suite:writing (okm frontmatter required). Bypass with OBSIDIAN_BYPASS_SKILL=1.",
         "id": "obsidian-suite:pre-write-guard"
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Write",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "py -3 \"${CLAUDE_PLUGIN_ROOT}/hooks/post_write_lifecycle.py\"",
-            "timeout": 10
-          }
-        ],
-        "description": "obsidian-suite: emit a reminder for the writing skill to run obsidian-suite:lifecycle and obsidian-suite:link after every successful vault Write. Diagnostic OSL-001. Advisory only.",
-        "id": "obsidian-suite:post-write-lifecycle"
-      },
-      {
-        "matcher": "Edit",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "py -3 \"${CLAUDE_PLUGIN_ROOT}/hooks/post_edit_critical_rules.py\"",
-            "timeout": 10
-          }
-        ],
-        "description": "obsidian-suite: emit a reminder to create a 00-Inbox/processed/decision-YYYY-MM-DD-*.md note when an Edit touched CLAUDE.md, hooks/hooks.json, MEMORY.md, or any *.obsidian-suite/**/SKILL.md. Diagnostic OSL-010. Advisory only.",
-        "id": "obsidian-suite:post-edit-critical-rules"
-      }
-    ],
-    "PreCompact": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "py -3 \"${CLAUDE_PLUGIN_ROOT}/hooks/pre_compact_decisions.py\"",
-            "timeout": 10
-          }
-        ],
-        "description": "obsidian-suite: surface uncommitted critical-path changes without a decision note from today BEFORE the context is compacted. Diagnostic OSL-020. Advisory only.",
-        "id": "obsidian-suite:pre-compact-decisions"
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "py -3 \"${CLAUDE_PLUGIN_ROOT}/hooks/stop_decision_coverage.py\"",
-            "timeout": 10
-          }
-        ],
-        "description": "obsidian-suite: block session end (diagnostic OSL-030) when a critical-path change lacks a decision note from today AND OBSIDIAN_SUITE_STOP_BYPASS is unset. Otherwise emit an advisory summary.",
-        "id": "obsidian-suite:stop-decision-coverage"
       }
     ]
   }

@@ -1,8 +1,0 @@
-{
-  "tool_name": "Write",
-  "tool_input": {
-    "file_path": "${VAULT}/../../etc/passwd",
-    "content": "root:x:0:0::/root:/bin/sh"
-  },
-  "obsidian_suite": {}
-}

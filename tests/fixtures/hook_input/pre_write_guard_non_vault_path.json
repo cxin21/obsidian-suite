@@ -1,8 +1,0 @@
-{
-  "tool_name": "Write",
-  "tool_input": {
-    "file_path": "C:/Users/SomeUser/Documents/notes/random.md",
-    "content": "# Plain markdown\n\nNo okm field, no frontmatter, lives outside any vault."
-  },
-  "obsidian_suite": {}
-}

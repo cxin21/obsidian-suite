@@ -1,2 +1,0 @@
-{ this is not valid json but
-  the file_path might still be a vault write: ${VAULT}/00-Inbox/unprocessed/x.md

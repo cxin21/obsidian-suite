@@ -1,5 +1,0 @@
-{
-  "event": "PreCompact",
-  "session_id": "sess-test-1234",
-  "transcript_path": "/tmp/transcript.json"
-}
