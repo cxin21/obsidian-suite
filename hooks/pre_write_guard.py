@@ -261,19 +261,14 @@ def _classify_path(
     ``..`` segment that, after canonicalization, took the path
     outside the configured vault. That is the OSW-302 case.
 
-    Raises no exceptions: a malformed input is reported as
-    ``(NON_VAULT, normalize(raw_path), False)`` and the caller is
-    responsible for treating a "probable vault" raw path as a fail-
-    closed OSW-303.
+    Containment failures from :func:`is_within` are deliberately
+    propagated to :func:`main`, which fails closed with ``OSW-303``
+    when ``raw_path`` is a probable vault target and fails open only
+    for a confirmed non-vault operation.
     """
     canonical = normalize(raw_path)
     raw_has_traversal = ".." in Path(raw_path.replace("\\", "/")).parts
-    try:
-        is_inside = is_within(canonical, _vault_root_canonical())
-    except (OSError, RuntimeError, ValueError):
-        # Cannot determine containment. Caller treats this as
-        # OSW-303 for probable vault writes.
-        return VaultCategory.NON_VAULT, canonical, raw_has_traversal
+    is_inside = is_within(canonical, _vault_root_canonical())
     if not is_inside and raw_has_traversal:
         # Path was attempted from a vault-shaped prefix but
         # canonicalized outside the vault root. This is the

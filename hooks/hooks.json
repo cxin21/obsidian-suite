@@ -3,11 +3,11 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Write",
+        "matcher": "Write|Edit",
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/pre-write-guard.py\"",
+            "command": "py -3 \"${CLAUDE_PLUGIN_ROOT}/hooks/pre_write_guard.py\"",
             "timeout": 10
           }
         ],

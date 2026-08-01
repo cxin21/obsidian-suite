@@ -49,6 +49,7 @@ Hard rules pinned by the brief:
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import os
 import subprocess
@@ -709,6 +710,46 @@ def test_malformed_probable_vault_input_is_denied(hook_env: dict[str, Any]) -> N
     # Fail closed: exit 2 signals a hard error.
     assert rc == 2, f"expected exit 2 for fail-closed, got {rc}: {stderr}"
     out = json.loads(stdout)
+    assert _is_deny(out), f"expected deny, got: {out}"
+    assert _deny_code(out) == OSW_303
+
+
+@pytest.mark.contract
+def test_containment_error_on_probable_vault_path_is_denied(
+    hook_env: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An ``is_within`` error for a probable vault path fails closed.
+
+    The hook binds :func:`canonical_path.is_within` at import time, so
+    the test patches that bound dependency before exercising the real
+    stdin/stdout/exit-code contract through :func:`main`.
+    """
+    from hooks import pre_write_guard as guard
+    from hooks.lib import canonical_path
+
+    fixture = _load_fixture("pre_write_guard_formal_without_ticket", env=hook_env)
+    raw = json.dumps(fixture)
+
+    def raise_containment_error(*_args: Any) -> bool:
+        raise OSError("simulated is_within failure")
+
+    monkeypatch.setenv(guard.ENV_VAULT_ROOT, str(hook_env["vault"]))
+    monkeypatch.setattr(canonical_path, "_VAULT_ROOT", normalize(str(hook_env["vault"])))
+    monkeypatch.setattr(
+        guard,
+        "_configure_modules",
+        lambda: (hook_env["vault"], hook_env["tickets"]),
+    )
+    monkeypatch.setattr(guard, "_CALLER_ENVELOPE", {})
+    monkeypatch.setattr(guard, "is_within", raise_containment_error)
+    stdout = io.StringIO()
+    monkeypatch.setattr(guard.sys, "stdin", io.StringIO(raw))
+    monkeypatch.setattr(guard.sys, "stdout", stdout)
+
+    rc = guard.main()
+
+    assert rc == 2, f"expected exit 2 for fail-closed, got {rc}"
+    out = json.loads(stdout.getvalue())
     assert _is_deny(out), f"expected deny, got: {out}"
     assert _deny_code(out) == OSW_303
 
