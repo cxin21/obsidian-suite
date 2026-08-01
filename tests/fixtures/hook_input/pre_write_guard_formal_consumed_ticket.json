@@ -1,0 +1,11 @@
+{
+  "tool_name": "Write",
+  "tool_input": {
+    "file_path": "${VAULT}/00-Inbox/unprocessed/2026-07-31-consumed.md",
+    "content": "---\ntitle: Consumed\ncreated: 2026-07-31\nupdated: 2026-07-31\ntags: [t]\nsource: conversation\nstatus: draft\nokm: dated\nvalid_until: 2026-10-29\nconfidence: medium\nwritten_by: obsidian-suite:writing\n---\n\nbody"
+  },
+  "obsidian_suite": {
+    "ticket_id": null,
+    "presented_sha256": null
+  }
+}

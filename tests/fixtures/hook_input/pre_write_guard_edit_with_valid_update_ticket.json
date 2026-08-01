@@ -1,0 +1,13 @@
+{
+  "tool_name": "Edit",
+  "tool_input": {
+    "file_path": "${VAULT}/00-Inbox/unprocessed/2026-07-31-update.md",
+    "old_string": "old line",
+    "new_string": "new line"
+  },
+  "obsidian_suite": {
+    "ticket_id": null,
+    "presented_source_sha256": null,
+    "presented_patch_sha256": null
+  }
+}

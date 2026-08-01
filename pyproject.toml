@@ -73,7 +73,8 @@ python_functions = ["test_*"]
 branch = true
 source = ["hooks"]
 omit = [
-    "hooks/pre-write-guard.py",  # entrypoint, exercised via contract tests not unit coverage
+    "hooks/pre-write-guard.py",  # legacy entrypoint, exercised via contract tests not unit coverage
+    "hooks/pre_write_guard.py",  # new entrypoint, exercised via contract tests not unit coverage
     "tests/*",
     "skills/*",
     "docs/*",

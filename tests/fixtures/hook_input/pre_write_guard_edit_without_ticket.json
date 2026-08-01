@@ -1,0 +1,11 @@
+{
+  "tool_name": "Edit",
+  "tool_input": {
+    "file_path": "${VAULT}/00-Inbox/unprocessed/2026-07-31-orphan-edit.md",
+    "old_string": "foo",
+    "new_string": "bar"
+  },
+  "obsidian_suite": {
+    "ticket_id": null
+  }
+}

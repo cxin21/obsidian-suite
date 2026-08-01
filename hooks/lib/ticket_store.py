@@ -649,6 +649,67 @@ def consume(ticket_id: str, presented: TicketRequest) -> None:
         _consume_locked(ticket_id, presented)
 
 
+def peek(ticket_id: str) -> TicketRequest:
+    """Read the on-disk ticket record WITHOUT consuming it.
+
+    The PreToolUse guard (P5) needs to compare the hook-side hashes
+    (recomputed from the current file and Edit payload) against the
+    ticket's stored hashes BEFORE consuming. :func:`consume` would
+    surface any mismatch as ``OSW-105``, but the brief requires the
+    hook to distinguish source-file drift (``OSW-401``) from patch-
+    payload drift (``OSW-402``). :func:`peek` returns the stored
+    :class:`TicketRequest` so the guard can branch on the two
+    fields independently.
+
+    Raises :class:`TicketError`:
+
+    - ``OSW-101`` — no record at ``<state_dir>/{id}.json``.
+    - ``OSW-102`` — the record's ``expires_at`` is in the past
+      (the guard checks expiration explicitly because a stale
+      ticket must never be honored).
+    - ``OSW-103`` — the on-disk ``{id}.consumed`` marker exists
+      (the ticket was already retired by a prior consume or by
+      a test that wrote the marker directly).
+    - ``OSW-107`` — the on-disk record is malformed.
+    """
+    state_dir = _resolve_state_dir()
+    ticket_path = _ticket_path(state_dir, ticket_id)
+    consumed_path = _consumed_path(state_dir, ticket_id)
+
+    # The consumed marker is checked FIRST so a marker that was
+    # written directly (without a prior consume) still reports
+    # OSW-103. If both files exist, the marker wins.
+    if consumed_path.exists():
+        raise TicketError(
+            f"ticket {ticket_id!r} already consumed",
+            code=OSW_103,
+        )
+
+    if not ticket_path.exists():
+        raise TicketError(
+            f"ticket {ticket_id!r} not found at {ticket_path}",
+            code=OSW_101,
+        )
+
+    try:
+        raw = ticket_path.read_text(encoding="utf-8")
+        payload = json.loads(raw)
+        issued_req = _deserialize_record(payload)
+        expires_at = datetime.fromisoformat(payload["expires_at"])  # type: ignore[arg-type]
+    except (KeyError, ValueError, TypeError, json.JSONDecodeError) as exc:
+        raise TicketError(
+            f"ticket {ticket_id!r} is malformed: {exc}",
+            code=OSW_107,
+        ) from exc
+
+    if _now() >= expires_at:
+        raise TicketError(
+            f"ticket {ticket_id!r} expired at {expires_at.isoformat()}",
+            code=OSW_102,
+        )
+    return issued_req
+
+
 __all__ = [
     "DEFAULT_TTL_SECONDS",
     "Ticket",
@@ -657,4 +718,5 @@ __all__ = [
     "configure",
     "consume",
     "issue",
+    "peek",
 ]
