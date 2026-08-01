@@ -1,13 +1,15 @@
 ---
-name: obsidian-suite:link
+name: link
 description: "新笔记写入后自动找应 backlink 的已有笔记. Migrated from obsidian-link."
-trigger: PostToolUse:Write hook（vault 路径 + classify 完成后）
+trigger: PostToolUse:Write hook 已实现（仅记录）；backlink 建议由 agent 调本 skill
 ---
 
 # obsidian-suite:link
 
 ## 触发域
-**PostToolUse:Write hook** 在 classify 完成后自动触发。
+**PostToolUse:Write hook** 已实现（仅记录）；backlink 建议由 agent 调本 skill 生成。
+
+> **触发前置（v0.2）**：写 vault 文件（含生成的 `.link-suggestions-*` 建议文件）前，先执行 `python "${CLAUDE_PLUGIN_ROOT}/hooks/lib/mark.py" drop` 落 marker，否则被 `pre-write-guard` deny。
 
 ## 职责
 1. 读新笔记（title + tags + summary）

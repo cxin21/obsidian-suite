@@ -3,7 +3,19 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Write",
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/pre-skill-marker.py\"",
+            "timeout": 10
+          }
+        ],
+        "description": "obsidian-suite:writing 被调时自动落 skill marker（TTL 5min）。",
+        "id": "obsidian-suite:pre-skill-marker"
+      },
+      {
+        "matcher": "Write|Edit|MultiEdit",
         "hooks": [
           {
             "type": "command",
@@ -11,8 +23,50 @@
             "timeout": 10
           }
         ],
-        "description": "obsidian-suite hub hook: enforce vault writes go through obsidian-suite:writing (okm frontmatter required). Bypass with OBSIDIAN_BYPASS_SKILL=1.",
+        "description": "obsidian-suite hub hook: vault Write/Edit/MultiEdit 需先调 obsidian-suite:writing（skill marker 门禁）。绕过：OBSIDIAN_BYPASS_SKILL=1。",
         "id": "obsidian-suite:pre-write-guard"
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/prompt-intent.py\"",
+            "timeout": 10
+          }
+        ],
+        "description": "命中写作意图关键词时注入 obsidian-suite:writing 引导。",
+        "id": "obsidian-suite:prompt-intent"
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/post-write-processor.py\"",
+            "timeout": 10
+          }
+        ],
+        "description": "vault 写入后记录 + Inbox 分类提示。",
+        "id": "obsidian-suite:post-write-processor"
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/stop-report.py\"",
+            "timeout": 10
+          }
+        ],
+        "description": "会话结束输出 vault 写入报告。",
+        "id": "obsidian-suite:stop-report"
       }
     ]
   }

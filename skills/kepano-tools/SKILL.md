@@ -1,5 +1,5 @@
 ---
-name: obsidian-suite:kepano-tools
+name: kepano-tools
 description: "Hub for 5 kepano tools (defuddle / json-canvas / obsidian-bases / obsidian-cli / obsidian-markdown). Routes by user intent to the underlying kepano tool. Loads via the obsidian plugin (kepano/obsidian-skills)."
 ---
 
