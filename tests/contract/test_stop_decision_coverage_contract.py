@@ -150,15 +150,38 @@ def isolated_plugin_and_vault(tmp_path: Path) -> dict[str, Any]:
 
 
 def _is_block(out: dict[str, Any]) -> bool:
-    """Return True if the hook's structured response is a Stop block."""
-    return (
-        out.get("hookSpecificOutput", {}).get("permissionDecision") == "block"
-    )
+    """Return True if the hook's structured response is a Stop block.
+
+    Per C-1 fix (round 1/5): the Claude Code Stop hook spec uses a
+    top-level ``decision: "block"`` shape with an optional ``reason``
+    string. The legacy ``hookSpecificOutput.permissionDecision`` shape
+    belongs to PreToolUse and does NOT apply to Stop.
+    """
+    return out.get("decision") == "block"
+
+
+def _block_reason(out: dict[str, Any]) -> str | None:
+    """Return the top-level ``reason`` string from a Stop block, or None.
+
+    The Stop-hook spec carries the operator-facing explanation in
+    ``reason`` (not in ``hookSpecificOutput.permissionDecisionReason``).
+    """
+    return out.get("reason")
 
 
 def _block_code(out: dict[str, Any]) -> str | None:
-    """Return the diagnostic code from a Stop block, or None."""
-    return out.get("hookSpecificOutput", {}).get("diagnostic", {}).get("code")
+    """Return the diagnostic code from a Stop block, or None.
+
+    The brief allows the diagnostic code to surface inside an
+    auxiliary ``diagnostic`` field; ``out.get("diagnostic", {})``
+    accommodates both with-diagnostic and reason-only payloads.
+    """
+    diag = out.get("diagnostic")
+    if isinstance(diag, dict):
+        code = diag.get("code")
+        if isinstance(code, str):
+            return code
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -172,15 +195,31 @@ def test_stop_with_missing_decision_and_no_bypass_blocks(
 ) -> None:
     """A Stop invocation with uncommitted critical-path changes and
     no covering decision note AND ``OBSIDIAN_SUITE_STOP_BYPASS`` unset
-    BLOCKS session end with diagnostic code ``OSL-030``."""
+    BLOCKS session end with diagnostic code ``OSL-030``.
+
+    Per C-1 fix (round 1/5): the block payload uses the top-level
+    ``{"decision": "block", "reason": "..."}`` shape (Claude Code's
+    Stop-hook spec) — NOT ``hookSpecificOutput.permissionDecision``.
+    """
     fixture = _load_fixture("stop_with_missing_decision_and_no_bypass")
     isolated_plugin_and_vault["touch"]("CLAUDE.md", "# critical change\n")
     env = isolated_plugin_and_vault["clear_bypass"](isolated_plugin_and_vault["env"])
     rc, stdout, stderr = _run_hook(fixture, env=env)
     assert rc == 0, f"unexpected exit code: rc={rc} stderr={stderr}"
     out = json.loads(stdout)
-    assert _is_block(out), f"expected block, got: {out}"
-    assert _block_code(out) == OSL_030
+    assert _is_block(out), f"expected top-level decision=block per Stop-hook spec; got: {out}"
+    reason = _block_reason(out)
+    assert isinstance(reason, str) and reason, (
+        "Stop-block payload must carry a non-empty top-level 'reason' "
+        f"field; got reason={reason!r}"
+    )
+    # OSL-030 may surface as an auxiliary diagnostic code; either path
+    # is acceptable as long as the block + reason contract holds.
+    diag_code = _block_code(out)
+    if diag_code is not None:
+        assert (
+            diag_code == OSL_030
+        ), f"block diagnostic code, if present, must be OSL-030; got {diag_code}"
 
 
 # ---------------------------------------------------------------------------
@@ -193,24 +232,33 @@ def test_stop_with_missing_decision_and_bypass_emits_advisory(
     isolated_plugin_and_vault: dict[str, Any],
 ) -> None:
     """When ``OBSIDIAN_SUITE_STOP_BYPASS=1`` is set AND there are
-    uncommitted critical-path changes, the hook emits an advisory
-    summary via ``additionalContext`` instead of blocking."""
+    uncommitted critical-path changes, the hook emits an advisory by
+    echoing stdin (no block, no structured payload).
+
+    Per C-1 fix (round 1/5): the advisory path returns the echo-stdin
+    ``{}`` payload — it does NOT emit ``hookSpecificOutput`` with
+    ``additionalContext``. The legacy behavior exposed ``stop_event``
+    diagnostics that Claude Code's Stop hook never wires through; the
+    simplified contract makes the advisory path behave identically to
+    the clean path.
+    """
     fixture = _load_fixture("stop_with_missing_decision_and_bypass")
     isolated_plugin_and_vault["touch"]("CLAUDE.md", "# critical change\n")
     env = isolated_plugin_and_vault["set_bypass"](isolated_plugin_and_vault["env"])
-    rc, stdout, stderr = _run_hook(fixture, env=env)
+    raw_in = json.dumps(fixture)
+    rc, stdout, stderr = _run_hook(raw_in, env=env)
     assert rc == 0, f"unexpected exit code: rc={rc} stderr={stderr}"
-    out = json.loads(stdout)
-    hook_out = out["hookSpecificOutput"]
-    assert hook_out["hookEventName"] == "Stop"
-    assert "additionalContext" in hook_out
-    event = hook_out["stop_event"]
-    assert event["event"] == "stop_decision_coverage"
-    assert event["diagnostic_code"] == OSL_030
-    assert event["bypass"] is True
-    assert "CLAUDE.md" in event["unresolved_changes"]
-    # Not a block — the bypass key is present.
-    assert not _is_block(out)
+    # Advisory path echoes stdin unchanged (no structured payload).
+    assert stdout == raw_in, (
+        "advisory path must echo stdin unchanged per C-1 fix; " f"got stdout={stdout!r}"
+    )
+    # And must NOT carry a block decision.
+    if stdout.strip():
+        try:
+            out = json.loads(stdout)
+        except json.JSONDecodeError:
+            out = {}
+        assert not _is_block(out), f"advisory must not block; got: {out}"
 
 
 # ---------------------------------------------------------------------------
@@ -279,10 +327,9 @@ def test_stop_malformed_echoes_stdin(
         env=isolated_plugin_and_vault["env"],
         timeout=15,
     )
-    assert proc.returncode == 0, (
-        f"expected exit 0 for malformed stdin, got {proc.returncode}: {proc.stderr}"
-    )
+    assert (
+        proc.returncode == 0
+    ), f"expected exit 0 for malformed stdin, got {proc.returncode}: {proc.stderr}"
     assert proc.stdout == raw, (
-        f"expected echoed stdin; got {proc.stdout!r}; "
-        "the hook must not raise on malformed input"
+        f"expected echoed stdin; got {proc.stdout!r}; " "the hook must not raise on malformed input"
     )

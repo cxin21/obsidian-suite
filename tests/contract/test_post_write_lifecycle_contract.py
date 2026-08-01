@@ -87,16 +87,47 @@ def _run_hook(
 
 @pytest.fixture
 def vault_env(tmp_path: Path) -> dict[str, Any]:
-    """Configure the test vault root and return the env to inject."""
+    """Configure the test vault root and return the env to inject.
+
+    Sets ``OBSIDIAN_VAULT_ROOT`` (the contract var the post-write hook
+    reads) on top of the inherited environment so the test can drive
+    the ``configure_vault_root`` round-trip inside ``main``.
+    """
     vault = tmp_path / "vault"
     vault.mkdir()
     vault_str = str(vault).replace("\\", "/")
     env = os.environ.copy()
+    env["OBSIDIAN_VAULT_ROOT"] = vault_str
     return {"vault": vault, "vault_str": vault_str, "env": env}
 
 
+@pytest.fixture
+def non_vault_path_env(tmp_path: Path) -> dict[str, Any]:
+    """Env where ``OBSIDIAN_VAULT_ROOT`` points to one directory and
+    the Write's ``file_path`` lives in a SIBLING directory.
+
+    This is the C-2 scope scenario: a successful Write outside the
+    vault root must NOT trigger the lifecycle reminder, even when
+    ``tool_response.success`` is True and the frontmatter parses
+    cleanly. The hook should echo stdin (advisory only).
+    """
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    other = tmp_path / "elsewhere"
+    other.mkdir()
+    file_path = other / "outside-note.md"
+    env = os.environ.copy()
+    env["OBSIDIAN_VAULT_ROOT"] = str(vault).replace("\\", "/")
+    return {
+        "vault": vault,
+        "file_path": file_path,
+        "file_path_str": str(file_path).replace("\\", "/"),
+        "env": env,
+    }
+
+
 # ---------------------------------------------------------------------------
-# 1. post_write_lifecycle_success — emit additionalContext
+# 1. post_write_lifecycle_success — emit additionalContext (vault path)
 # ---------------------------------------------------------------------------
 
 
@@ -107,6 +138,10 @@ def test_post_write_lifecycle_success_emits_additional_context(
     """A successful Write with parseable frontmatter emits
     ``hookSpecificOutput.additionalContext`` containing the lifecycle
     + link reminder. Diagnostic code: OSL-001.
+
+    The path is inside the configured vault root
+    (``OBSIDIAN_VAULT_ROOT``) so ``canonical_path.classify`` returns
+    ``VAULT_FORMAL`` — only then does the reminder fire.
     """
     fixture = _load_fixture("post_write_lifecycle_success", vault_env["vault_str"])
     rc, stdout, stderr = _run_hook(fixture, env=vault_env["env"])
@@ -152,6 +187,65 @@ def test_post_write_lifecycle_failure_echoes_stdin(
 
 
 # ---------------------------------------------------------------------------
+# 3. C-2 fix: non-vault Write must echo stdin, exit 0
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.contract
+def test_post_write_lifecycle_non_vault_path_echoes_stdin(
+    non_vault_path_env: dict[str, Any],
+) -> None:
+    """Per C-2 fix (round 1/5): a Write OUTSIDE the configured vault
+    root must echo stdin unchanged and NOT emit additionalContext.
+
+    Before the fix the hook fired on every successful Write regardless
+    of path, polluting non-vault writes (readme files in the plugin
+    repo, code editor scratch buffers, ...) with a misleading
+    lifecycle/link prompt. Now ``canonical_path.classify`` is consulted
+    against ``OBSIDIAN_VAULT_ROOT`` and only ``VAULT_FORMAL`` /
+    ``VAULT_ARTIFACT`` paths trigger the reminder.
+    """
+    payload = {
+        "tool_name": "Write",
+        "tool_input": {
+            "file_path": non_vault_path_env["file_path_str"],
+            "content": (
+                "---\n"
+                "title: Non Vault Test\n"
+                "created: 2026-07-31\n"
+                "status: draft\n"
+                "okm: dated\n"
+                "tags: [scope, c2]\n"
+                "source: conversation\n"
+                "---\n\n"
+                "Outside the vault root; reminder must NOT fire.\n"
+            ),
+        },
+        "tool_response": {"success": True},
+        "obsidian_suite": {"ticket_id": "tkt-non-vault"},
+    }
+    raw_in = json.dumps(payload)
+    rc, stdout, stderr = _run_hook(raw_in, env=non_vault_path_env["env"])
+    assert rc == 0, f"expected exit 0 for non-vault Write, got {rc}: stderr={stderr}"
+    assert stdout == raw_in, (
+        "non-vault Write must echo stdin unchanged per C-2 fix; "
+        f"got stdout={stdout!r}; the hook should NOT emit "
+        "additionalContext when the path classifies as NON_VAULT."
+    )
+    # Belt-and-braces: the structured JSON form must not contain the
+    # ``hookSpecificOutput.additionalContext`` shape — a bare echo means
+    # the reminder never fired.
+    if stdout.strip().startswith("{"):
+        try:
+            out = json.loads(stdout)
+        except json.JSONDecodeError:
+            out = {}
+        assert (
+            "hookSpecificOutput" not in out
+        ), f"non-vault path must not emit hookSpecificOutput; got: {out}"
+
+
+# ---------------------------------------------------------------------------
 # Additional coverage: malformed stdin echoes unchanged, exit 0
 # ---------------------------------------------------------------------------
 
@@ -182,6 +276,4 @@ def test_post_write_lifecycle_missing_file_path_echoes_stdin(
     raw_in = json.dumps(fixture)
     rc, stdout, stderr = _run_hook(raw_in, env=vault_env["env"])
     assert rc == 0, f"unexpected exit code: rc={rc} stderr={stderr}"
-    assert stdout == raw_in, (
-        f"expected echoed stdin when file_path is missing; got {stdout!r}"
-    )
+    assert stdout == raw_in, f"expected echoed stdin when file_path is missing; got {stdout!r}"
