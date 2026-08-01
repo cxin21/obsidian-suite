@@ -30,11 +30,10 @@ from __future__ import annotations
 import json
 import os
 import shutil
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 import pytest
-
 
 # ---------------------------------------------------------------------------
 # Module-level constants
@@ -177,9 +176,7 @@ def _purge_run_artifacts(vault: Path, run_id: str) -> None:
         )
     # Reject '..' traversal segments.
     if ".." in Path(run_id).parts:
-        raise ValueError(
-            f"run_id must not contain '..' traversal (got {run_id!r})."
-        )
+        raise ValueError(f"run_id must not contain '..' traversal (got {run_id!r}).")
 
     vault_resolved = vault.resolve()
     if not vault_resolved.exists():

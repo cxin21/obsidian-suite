@@ -21,7 +21,6 @@ from pathlib import Path
 
 import pytest
 
-
 # ---------------------------------------------------------------------------
 # repo_root
 # ---------------------------------------------------------------------------
@@ -33,12 +32,10 @@ def test_repo_root_returns_absolute_path(repo_root: Path) -> None:
     assert isinstance(repo_root, Path)
     assert repo_root.is_absolute()
     # Sanity: the repo root contains the canonical marker files.
-    assert (repo_root / "pyproject.toml").is_file(), (
-        f"expected pyproject.toml at {repo_root / 'pyproject.toml'}"
-    )
-    assert (repo_root / "hooks").is_dir(), (
-        f"expected hooks/ directory at {repo_root / 'hooks'}"
-    )
+    assert (
+        repo_root / "pyproject.toml"
+    ).is_file(), f"expected pyproject.toml at {repo_root / 'pyproject.toml'}"
+    assert (repo_root / "hooks").is_dir(), f"expected hooks/ directory at {repo_root / 'hooks'}"
 
 
 @pytest.mark.unit
@@ -122,8 +119,7 @@ def test_isolated_run_id_starts_with_test_name(
 ) -> None:
     """Debug-friendly: the id must be prefixed with the test's node name."""
     assert isolated_run_id.startswith(request.node.name), (
-        f"isolated_run_id {isolated_run_id!r} should start with "
-        f"test name {request.node.name!r}"
+        f"isolated_run_id {isolated_run_id!r} should start with " f"test name {request.node.name!r}"
     )
 
 
@@ -133,16 +129,16 @@ def test_isolated_run_id_has_salt_suffix(
 ) -> None:
     """After the test name, the id must carry a salt (token after the
     test-name prefix)."""
-    suffix = isolated_run_id[len(request.node.name):]
+    suffix = isolated_run_id[len(request.node.name) :]
     # The salt must be non-empty and contain at least one non-separator char.
     assert suffix, "isolated_run_id must include a salt after the test name"
     # Strip a leading separator (e.g. "-") and ensure random-looking content.
     body = suffix.lstrip("-_.")
     assert body, "isolated_run_id salt must not be empty after stripping separators"
     # Salt should contain hex characters (os.urandom base 16 encoded).
-    assert re.fullmatch(r"[0-9a-f]+", body), (
-        f"isolated_run_id salt {body!r} must be hex (os.urandom hex-encoded)"
-    )
+    assert re.fullmatch(
+        r"[0-9a-f]+", body
+    ), f"isolated_run_id salt {body!r} must be hex (os.urandom hex-encoded)"
 
 
 @pytest.mark.unit
@@ -161,9 +157,9 @@ def test_isolated_run_id_unique_across_tests(
     # Each invocation of this test writes exactly one line; the line must
     # not be duplicated within the file. (Other tests write different ids.)
     lines = ids_log.read_text(encoding="utf-8").splitlines()
-    assert lines.count(isolated_run_id) == 1, (
-        f"isolated_run_id {isolated_run_id!r} already recorded — fixture not unique"
-    )
+    assert (
+        lines.count(isolated_run_id) == 1
+    ), f"isolated_run_id {isolated_run_id!r} already recorded — fixture not unique"
 
 
 # ---------------------------------------------------------------------------
@@ -177,16 +173,14 @@ def test_hook_stdin_loads_sample_json(hook_stdin: dict) -> None:
     """`hook_stdin` returns a parsed JSON dict from `tests/fixtures/hook_input/<name>.json`."""
     assert isinstance(hook_stdin, dict)
     # The sample fixture in this repo must contain at least one well-known field.
-    assert "tool_name" in hook_stdin, (
-        f"sample hook_stdin payload missing 'tool_name': keys={list(hook_stdin)!r}"
-    )
+    assert (
+        "tool_name" in hook_stdin
+    ), f"sample hook_stdin payload missing 'tool_name': keys={list(hook_stdin)!r}"
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("hook_stdin", ["sample"], indirect=True)
-def test_hook_stdin_payload_is_json_identical(
-    hook_stdin: dict, fixtures_dir: Path
-) -> None:
+def test_hook_stdin_payload_is_json_identical(hook_stdin: dict, fixtures_dir: Path) -> None:
     """`hook_stdin` must return exactly the JSON contents of the fixture file."""
     raw = (fixtures_dir / "hook_input" / "sample.json").read_text(encoding="utf-8")
     assert hook_stdin == json.loads(raw)
@@ -198,9 +192,7 @@ def test_hook_stdin_payload_is_json_identical(
 
 
 @pytest.mark.unit
-def test_purge_run_artifacts_succeeds_inside_vault(
-    tmp_vault: Path, purge_run_artifacts
-) -> None:
+def test_purge_run_artifacts_succeeds_inside_vault(tmp_vault: Path, purge_run_artifacts) -> None:
     """A file inside the vault whose name contains the run_id is deleted."""
     run_id = "abc12345"
     artifact = tmp_vault / f"note-{run_id}.md"
@@ -211,9 +203,7 @@ def test_purge_run_artifacts_succeeds_inside_vault(
 
 
 @pytest.mark.unit
-def test_purge_run_artifacts_is_recursive(
-    tmp_vault: Path, purge_run_artifacts
-) -> None:
+def test_purge_run_artifacts_is_recursive(tmp_vault: Path, purge_run_artifacts) -> None:
     """Recursive delete: a file buried under a nested dir is also removed."""
     run_id = "deadbeef"
     nested = tmp_vault / "deep" / "deeper" / f"artifact-{run_id}.md"
@@ -237,9 +227,7 @@ def test_purge_run_artifacts_leaves_unrelated_files_alone(
 
 
 @pytest.mark.unit
-def test_purge_run_artifacts_refuses_parent_traversal(
-    tmp_vault: Path, purge_run_artifacts
-) -> None:
+def test_purge_run_artifacts_refuses_parent_traversal(tmp_vault: Path, purge_run_artifacts) -> None:
     """`run_id` containing `..` traversal must raise ValueError."""
     with pytest.raises(ValueError):
         purge_run_artifacts(tmp_vault, "../../etc/passwd")
@@ -256,9 +244,7 @@ def test_purge_run_artifacts_refuses_absolute_path_run_id(
     with pytest.raises(ValueError):
         purge_run_artifacts(tmp_vault, str(outside))
     # The file outside the vault must be untouched.
-    assert outside.exists(), (
-        "file outside the vault must remain intact after a refused purge"
-    )
+    assert outside.exists(), "file outside the vault must remain intact after a refused purge"
 
 
 @pytest.mark.unit

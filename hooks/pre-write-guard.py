@@ -18,10 +18,10 @@ Behavior:
   - Output: {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "..."}}
   - Always exit 0 (error != deny)
 """
+
 import json
 import os
 import sys
-
 
 VAULT_MARKER_PATH = "ObsidianWorkSpace"
 VAULT_MARKER_WORKSPACE = "/workspace/"

@@ -17,7 +17,6 @@ from pathlib import Path
 
 import pytest
 
-
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -93,6 +92,6 @@ def test_hooks_lib_subpackage_importable() -> None:
             "pyproject.toml must include `hooks*` in [tool.setuptools.packages.find] "
             "so `pip install -e .[dev]` discovers the package."
         )
-    assert hasattr(hooks_lib, "__path__"), (
-        "`hooks.lib` imported but is not a package (missing __path__)."
-    )
+    assert hasattr(
+        hooks_lib, "__path__"
+    ), "`hooks.lib` imported but is not a package (missing __path__)."

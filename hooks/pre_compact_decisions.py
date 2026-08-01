@@ -83,9 +83,7 @@ def _load_stdin() -> tuple[str, dict[str, Any] | None]:
 # ---------------------------------------------------------------------------
 
 
-def _build_additional_context(
-    changes: list[CriticalChange], today: date
-) -> dict[str, Any]:
+def _build_additional_context(changes: list[CriticalChange], today: date) -> dict[str, Any]:
     """Build the structured ``hookSpecificOutput.additionalContext`` JSON."""
     change_paths = [c.rel_path for c in changes]
     msg = (

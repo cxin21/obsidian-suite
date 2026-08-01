@@ -226,9 +226,9 @@ def test_pre_compact_with_pending_changes_but_covering_decision_note_echoes_stdi
     raw_in = json.dumps(fixture)
     rc, stdout, stderr = _run_hook(raw_in, env=isolated_plugin_and_vault["env"])
     assert rc == 0, f"unexpected exit code: rc={rc} stderr={stderr}"
-    assert stdout == raw_in, (
-        f"expected echoed stdin when a covering decision note exists; got {stdout!r}"
-    )
+    assert (
+        stdout == raw_in
+    ), f"expected echoed stdin when a covering decision note exists; got {stdout!r}"
 
 
 # ---------------------------------------------------------------------------
@@ -245,6 +245,5 @@ def test_pre_compact_malformed_echoes_stdin(
     rc, stdout, stderr = _run_hook(raw, env=isolated_plugin_and_vault["env"])
     assert rc == 0, f"expected exit 0 for malformed stdin, got {rc}: {stderr}"
     assert stdout == raw, (
-        f"expected echoed stdin; got {stdout!r}; "
-        "the hook must not raise on malformed input"
+        f"expected echoed stdin; got {stdout!r}; " "the hook must not raise on malformed input"
     )

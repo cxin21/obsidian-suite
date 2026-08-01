@@ -135,7 +135,11 @@ def test_forged_metadata_rejected(writing_setup: tuple[Path, Path]) -> None:
     env = {**os.environ, "OBSIDIAN_VAULT_ROOT": str(vault), "OBSIDIAN_TICKET_STATE": str(tickets)}
     completed = subprocess.run(
         [sys.executable, str(Path(__file__).parents[2] / "hooks" / "pre_write_guard.py")],
-        input=json.dumps(payload), text=True, capture_output=True, env=env, check=False,
+        input=json.dumps(payload),
+        text=True,
+        capture_output=True,
+        env=env,
+        check=False,
     )
     output = json.loads(completed.stdout)
     assert output["hookSpecificOutput"]["diagnostic"]["code"] == "OSW-301"
