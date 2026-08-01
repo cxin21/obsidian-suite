@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+r"""obsidian-suite Stop hook (P7).
+
+Reads stdin JSON describing session end. When the plugin's own working
+tree has uncommitted critical-path changes
+(``CLAUDE.md``, ``hooks/hooks.json``, ``MEMORY.md``,
+``*.obsidian-suite/**/SKILL.md``) WITHOUT a matching decision note
+dated today under the operator's vault
+``00-Inbox/processed/decision-YYYY-MM-DD-*.md``, the hook *blocks*
+session end UNLESS the operator has set
+``OBSIDIAN_SUITE_STOP_BYPASS=1``.
+
+Diagnostic code: ``OSL-030`` (block condition).
+
+Behavior contract:
+
+* stdin is malformed / non-mapping → echo stdin, exit 0.
+* No critical changes detected → echo stdin, exit 0 (clean stop).
+* Critical changes detected AND no covering decision note today
+  AND ``OBSIDIAN_SUITE_STOP_BYPASS`` unset → block (exit 0, with
+  ``hookSpecificOutput.permissionDecision="block"`` and
+  ``diagnostic.code="OSL-030"``).
+* Critical changes detected AND bypass IS set → advisory summary
+  via additionalContext. Exit 0.
+* Critical changes detected AND a covering decision note dated today
+  exists → echo stdin, exit 0 (note covers the changes; the block
+  condition is not met).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from hooks.lib.critical_changes import (
+    ENV_STOP_BYPASS,
+    OSL_030,
+    CriticalChange,
+    resolve_plugin_root,
+    unresolved_critical_changes,
+)
+
+# ---------------------------------------------------------------------------
+# Env knobs
+# ---------------------------------------------------------------------------
+
+ENV_VAULT_ROOT: str = "OBSIDIAN_VAULT_ROOT"
+
+
+# ---------------------------------------------------------------------------
+# Vault-root resolution
+# ---------------------------------------------------------------------------
+
+
+def _vault_root() -> Path | None:
+    """Return the operator's vault root from ``OBSIDIAN_VAULT_ROOT`` (or None)."""
+    env = os.environ.get(ENV_VAULT_ROOT)
+    if not env:
+        return None
+    return Path(env)
+
+
+# ---------------------------------------------------------------------------
+# Stdin parsing
+# ---------------------------------------------------------------------------
+
+
+def _load_stdin() -> tuple[str, dict[str, Any] | None]:
+    """Read stdin; return ``(raw_text, parsed_dict_or_none)``."""
+    raw = sys.stdin.read()
+    try:
+        data = json.loads(raw)
+    except (json.JSONDecodeError, ValueError):
+        return raw, None
+    if not isinstance(data, dict):
+        return raw, None
+    return raw, data
+
+
+# ---------------------------------------------------------------------------
+# Output construction
+# ---------------------------------------------------------------------------
+
+
+def _block_payload(
+    changes: list[CriticalChange], today: date
+) -> dict[str, Any]:
+    """Build the structured ``hookSpecificOutput`` block payload."""
+    change_paths = [c.rel_path for c in changes]
+    reason = (
+        f"obsidian-suite Stop: {len(changes)} critical-path change(s) "
+        f"lack a decision note for {today.isoformat()}. Create notes at "
+        f"`00-Inbox/processed/decision-{today.isoformat()}-*.md` OR set "
+        "`OBSIDIAN_SUITE_STOP_BYPASS=1` to override. Diagnostic: OSL-030."
+    )
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "Stop",
+            "permissionDecision": "block",
+            "permissionDecisionReason": reason,
+            "diagnostic": {
+                "code": OSL_030,
+                "unresolved_changes": change_paths,
+                "today": today.isoformat(),
+            },
+        }
+    }
+
+
+def _advisory_payload(
+    changes: list[CriticalChange], today: date
+) -> dict[str, Any]:
+    """Build the structured ``hookSpecificOutput`` advisory payload."""
+    change_paths = [c.rel_path for c in changes]
+    msg = (
+        f"obsidian-suite Stop advisory: {len(changes)} critical-path "
+        f"change(s) remain unresolved as of {today.isoformat()}. "
+        "(`OBSIDIAN_SUITE_STOP_BYPASS` is set; not blocking.)"
+    )
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "Stop",
+            "additionalContext": msg,
+            "stop_event": {
+                "event": "stop_decision_coverage",
+                "unresolved_changes": change_paths,
+                "today": today.isoformat(),
+                "diagnostic_code": OSL_030,
+                "bypass": True,
+            },
+        }
+    }
+
+
+# ---------------------------------------------------------------------------
+# Entry point
+# ---------------------------------------------------------------------------
+
+
+def main() -> int:
+    """Read stdin; block or echo depending on bypass and unresolved state."""
+    raw, data = _load_stdin()
+    if data is None:
+        sys.stdout.write(raw)
+        return 0
+
+    plugin_root = resolve_plugin_root()
+    vault = _vault_root()
+    today = date.today()
+    changes = unresolved_critical_changes(plugin_root, vault, today)
+    bypass = os.environ.get(ENV_STOP_BYPASS) == "1"
+
+    if changes and not bypass:
+        # HARD BLOCK — the documented stop condition is met.
+        sys.stdout.write(json.dumps(_block_payload(changes, today)))
+        return 0
+
+    if changes:
+        # Bypass set but unresolved changes exist → advisory summary.
+        sys.stdout.write(json.dumps(_advisory_payload(changes, today)))
+        return 0
+
+    # Clean state — no critical changes (or all are covered by a
+    # decision note from today).
+    sys.stdout.write(raw)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

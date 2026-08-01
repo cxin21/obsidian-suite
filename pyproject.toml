@@ -75,6 +75,10 @@ source = ["hooks"]
 omit = [
     "hooks/pre-write-guard.py",  # legacy entrypoint, exercised via contract tests not unit coverage
     "hooks/pre_write_guard.py",  # new entrypoint, exercised via contract tests not unit coverage
+    "hooks/post_write_lifecycle.py",  # PostToolUse:Write entrypoint, exercised via contract tests
+    "hooks/post_edit_critical_rules.py",  # PostToolUse:Edit entrypoint, exercised via contract tests
+    "hooks/pre_compact_decisions.py",  # PreCompact entrypoint, exercised via contract tests
+    "hooks/stop_decision_coverage.py",  # Stop entrypoint, exercised via contract tests
     "tests/*",
     "skills/*",
     "docs/*",
