@@ -1,7 +1,7 @@
 ---
-name: obsidian-suite:lifecycle
+name: lifecycle
 description: "笔记生命周期 hub：classify (PARA + OKM) + consolidate (合并/归档) + report (仪表盘) 三合一. Migrated from obsidian-classify + obsidian-consolidate + obsidian-report."
-domain: PostToolUse:Write hook + Stop hook + user prompt
+domain: PostToolUse:Write hook 已实现（仅记录写入 + Inbox 提示）；完整 classify/consolidate/report 由 agent 调本 skill
 ---
 
 # obsidian-suite:lifecycle
@@ -10,22 +10,24 @@ domain: PostToolUse:Write hook + Stop hook + user prompt
 
 | Trigger | Routes To |
 |---|---|
-| PostToolUse:Write hook（vault 新笔记） | **classify** 子逻辑 |
-| Stop hook（session 结束） | **consolidate** 子逻辑 |
-| 用户说"生成报告/仪表盘" | **report** 子逻辑 |
+| agent 调本 skill（PostToolUse:Write hook 已实现，仅记录写入 + Inbox 提示） | **classify** 子逻辑 |
+| agent 调本 skill（Stop hook 已实现，仅汇总） | **consolidate** 子逻辑 |
+| 用户说"生成报告/仪表盘" / agent 调本 skill | **report** 子逻辑 |
+
+> **触发前置（v0.2）**：写任何 vault 文件（含本 skill 生成的 `.consolidate-plan-*` / `.weekly-report-*` 建议/计划文件）前，先执行 `python "${CLAUDE_PLUGIN_ROOT}/hooks/lib/mark.py" drop` 落 marker，否则被 `pre-write-guard` deny。
 
 ---
 
 ## 子逻辑 1: classify
 
-**触发域**: PostToolUse:Write hook，vault 新笔记写入后自动。
+**触发域**: agent 调本 skill（PostToolUse:Write hook 已实现，仅记录写入 + Inbox 提示）。
 
 **职责**:
 1. 读新笔记内容
-2. 判断 PARA（决策树见 D:/ObsidianWorkSpace/workspace/docs/FILE-ROUTING-GUIDE.md §1）：有截止→Projects / 长期→Areas / 主题→Resources / 过期→Archive
+2. 判断 PARA（决策树见 <vault>/docs/FILE-ROUTING-GUIDE.md §1）：有截止→Projects / 长期→Areas / 主题→Resources / 过期→Archive
 3. 判断 OKM：永恒→timeless / 时间戳→dated / 索引→pointer
 4. 生成 tags(3-5) + summary(5句)
-5. 校验 area ∈ D:/ObsidianWorkSpace/workspace/docs/area-registry.md；不在 → 按 area-registry.md「新增 area」流程先记 log.md 一条，再在 registry 追加（dry 检查），通过后才继续
+5. 校验 area ∈ <vault>/docs/area-registry.md；不在 → 按 area-registry.md「新增 area」流程先记 log.md 一条，再在 registry 追加（dry 检查），通过后才继续
 6. confidence ≥ 0.7 → mv 到正式目录
 7. confidence < 0.7 → 留 pending_review
 
@@ -47,7 +49,7 @@ valid_until: YYYY-MM-DD  # okm: dated 时必填，否则 pre-write-guard deny
 
 ## 子逻辑 2: consolidate
 
-**触发域**: Stop hook，session 结束时自动触发。
+**触发域**: agent 调本 skill（Stop hook 已实现，仅汇总）。
 
 **职责**:
 1. 扫描本周新增笔记

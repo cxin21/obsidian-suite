@@ -1,0 +1,7 @@
+
+# superpowers SDD scratch
+.superpowers/sdd/
+
+__pycache__/
+*.pyc
+tests/fixtures/spike-result.txt
