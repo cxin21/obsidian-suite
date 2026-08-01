@@ -833,3 +833,154 @@ def test_windows_case_difference_is_vault(hook_env: dict[str, Any]) -> None:
         f"expected OSW-301 (case-insensitive vault match), got {_deny_code(out)!r}; "
         "this signals the case-folded path was not recognized as a vault"
     )
+
+
+# ---------------------------------------------------------------------------
+# 20. write_content_hash_drift — security round 2: OSW-105 content drift
+# ---------------------------------------------------------------------------
+#
+# The previous guard trusted ``obsidian_suite.presented_sha256`` as the
+# binding between a Write and its CREATE ticket — so an attacker that
+# snapshotted a harmless hash could mutate ``tool_input.content`` after
+# the ticket was issued and still pass the hook. The fix is to
+# INDEPENDENTLY recompute the SHA-256 of the actual ``tool_input.content``
+# and compare it to the presented hash; on drift the hook denies OSW-105
+# without ever reaching ``ticket_consume``. The contract is: the bytes
+# that will land on disk must equal the bytes the ticket was bound to,
+# regardless of what the envelope claims.
+
+
+@pytest.mark.contract
+def test_write_content_hash_mismatch_is_denied(hook_env: dict[str, Any]) -> None:
+    """A Write whose ``tool_input.content`` does NOT hash to the value
+    recorded on the ticket is denied OSW-105 even when the caller's
+    ``presented_sha256`` agrees with the ticket. The hook must
+    independently hash the payload bytes and reject any drift between
+    the snapshot and the bytes that would land on disk.
+
+    Attack model pinned by task-P5.3-brief.md / security review round 1:
+
+      1. Caller snapshots a CREATE ticket bound to hash("safe body").
+      2. Caller sends ``tool_input.content="MALICIOUS body"`` plus
+         ``obsidian_suite.presented_sha256=sha(safe body)``.
+      3. Legacy hook trusted ``presented_sha256`` → consume succeeded
+         because ticket and envelope agreed → MALICIOUS body written.
+      4. Fix: hook recomputes ``_sha256("MALICIOUS body")``, finds it
+         differs from the presented hash, denies OSW-105 BEFORE
+         consume.
+
+    To reach the documented behavior, the test issues the ticket
+    against the *presented* hash (matching the envelope, not the
+    content). With the legacy code that would be an ALLOW; with the
+    fix it must be a DENY.
+    """
+    fixture = _load_fixture("pre_write_guard_formal_hash_mismatch", env=hook_env)
+    content = fixture["tool_input"]["content"]
+    actual_content_sha = _sha256(content)
+    presented = fixture["obsidian_suite"]["presented_sha256"]
+    assert isinstance(presented, str) and presented
+    # Sanity: the fixture's presented sha is NOT the actual content's
+    # hash — that is the entire attack surface this test pins down.
+    assert presented != actual_content_sha, (
+        "fixture regression: presented_sha256 must differ from "
+        "_sha256(content) for this OSW-105 content-drift test"
+    )
+
+    # Issue the ticket with content_sha256 = presented sha (NOT the
+    # actual content sha) so the ticket agrees with the envelope.
+    # The fixture's ``tool_input.file_path`` is the canonical target;
+    # we reuse it via the fixture so the hook's path classification
+    # matches the ticket's canonical_target exactly.
+    canonical_target = str(Path(fixture["tool_input"]["file_path"]))
+    ticket_id = _issue_create_ticket(
+        tickets_dir=hook_env["tickets"],
+        canonical_target=canonical_target,
+        content_sha256=presented,  # ticket binds the FAKE hash
+        kind="formal",
+    )
+    fixture["obsidian_suite"]["ticket_id"] = ticket_id
+    # ``presented_sha256`` stays as the fixture's "deadbeef..." value
+    # — this is what the legacy hook would have trusted.
+
+    rc, stdout, stderr = _run_hook(fixture, env=hook_env["env"])
+    assert rc in (0, 2), f"unexpected exit code: rc={rc} stderr={stderr}"
+    out = json.loads(stdout)
+    assert _is_deny(out), f"expected deny, got: {out}"
+    assert _deny_code(out) == OSW_105, (
+        f"expected OSW-105 (Write content hash drift), got "
+        f"{_deny_code(out)!r}; the hook is still trusting the envelope's "
+        "presented_sha256 instead of independently hashing tool_input.content"
+    )
+
+
+# ---------------------------------------------------------------------------
+# 21. edit_create_ticket_bypass — security round 2: OSW-106 operation drift
+# ---------------------------------------------------------------------------
+#
+# The previous guard accepted a CREATE ticket for an Edit because:
+#
+# (a) ``_handle_edit`` only compared the ticket's source_sha256 /
+#     patch_sha256 when those fields were NON-NULL on the issued side.
+#     A CREATE ticket stores ``None, None`` so the two ``is not None``
+#     guards trivially passed.
+#
+# (b) ``_consume_locked`` did not compare presented.operation to
+#     issued_req.operation, so even after the bypass above the consume
+#     succeeded because the ticket's content_sha256 was bypassed via
+#     the early ``presented.content_sha256 is not None`` short-circuit
+#     and the ``issued.operation == "update"`` gate in _validate_hashes
+#     never fired for a CREATE issued ticket.
+#
+# The fix: the hook must compare the issued ticket's operation to the
+# request's operation BEFORE the hash checks; the ticket store must
+# also enforce the operation match as a defense in depth.
+
+
+@pytest.mark.contract
+def test_edit_with_create_ticket_is_denied(hook_env: dict[str, Any]) -> None:
+    """An Edit cannot accept a CREATE ticket — the ticket's
+    ``source_sha256`` and ``patch_sha256`` are both ``None`` for a
+    CREATE, so the legacy ``is not None`` guards in
+    ``_handle_edit`` trivially passed and the UPDATE consume silently
+    succeeded because ``_validate_hashes`` only checks source/patch
+    when ``issued.operation == "update"``.
+
+    The fix forces the hook to compare the issued ticket's operation
+    to the request's operation immediately after ``ticket_peek`` and
+    deny OSW-106 on any mismatch.
+    """
+    fixture = _load_fixture("pre_write_guard_edit_with_valid_update_ticket", env=hook_env)
+    file_path = Path(fixture["tool_input"]["file_path"])
+
+    # Pre-create the source file so the hook can rehash it. Its
+    # actual sha256 is irrelevant to the bypass — the legacy code
+    # never reached the source-drift check for a CREATE ticket.
+    file_path.parent.mkdir(parents=True, exist_ok=True)
+    file_path.write_text("old line\n", encoding="utf-8")
+
+    # Issue a CREATE ticket (operation="create") for the same target.
+    # A CREATE ticket has ``source_sha256=None, patch_sha256=None``,
+    # which is exactly the state the legacy ``is not None`` guards
+    # silently ignored. The fix must catch this at the operation
+    # level before any hash comparison.
+    ticket_id = _issue_create_ticket(
+        tickets_dir=hook_env["tickets"],
+        canonical_target=str(file_path),
+        content_sha256="irrelevant-for-create-vs-update-bypass",
+        kind="formal",
+    )
+    fixture["obsidian_suite"]["ticket_id"] = ticket_id
+    # The fixture's old_string / new_string are intentionally NOT
+    # consumed by this test; the hook would compute patch_sha256
+    # from them but the CREATE ticket never stores a patch_sha256
+    # to compare against — that is the legacy bypass surface.
+
+    rc, stdout, stderr = _run_hook(fixture, env=hook_env["env"])
+    assert rc in (0, 2), f"unexpected exit code: rc={rc} stderr={stderr}"
+    out = json.loads(stdout)
+    assert _is_deny(out), f"expected deny, got: {out}"
+    assert _deny_code(out) == OSW_106, (
+        f"expected OSW-106 (operation mismatch: CREATE ticket presented "
+        f"to Edit), got {_deny_code(out)!r}; the hook accepted a CREATE "
+        "ticket where an UPDATE was required"
+    )

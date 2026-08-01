@@ -516,6 +516,7 @@ def _consume_locked(ticket_id: str, presented: TicketRequest) -> None:
     4. Time check: ``_now() >= expires_at`` → ``OSW-102``.
     5. Path check (``canonical_target``) → ``OSW-104``.
     6. Kind check → ``OSW-106``.
+    6a. Operation check (``create`` vs ``update``) → ``OSW-106``.
     7. Hash check (content / source / patch as applicable) → ``OSW-105``.
 
     If all checks pass, atomically rename ``{id}.json`` to
@@ -593,6 +594,26 @@ def _consume_locked(ticket_id: str, presented: TicketRequest) -> None:
         raise TicketError(
             f"ticket {ticket_id!r} kind mismatch: "
             f"presented={presented.kind!r}, issued={issued_req.kind!r}",
+            code=OSW_106,
+        )
+
+    # --- 6a. operation match (create vs update) ---
+    #
+    # SECURITY: a CREATE ticket must NEVER be consumed by an UPDATE
+    # request and vice versa. The hook already enforces this in
+    # ``_handle_edit`` (via the explicit ``issued.operation !=
+    # "update"`` check after ``ticket_peek``), but the ticket store
+    # is the authoritative gate against confused-deputy misuse from
+    # any other consumer (e.g. an admin tool or a manual call to
+    # ``consume()``). Without this check, ``_validate_hashes`` only
+    # inspects source_sha256 / patch_sha256 when ``issued.operation
+    # == "update"`` — so a CREATE ticket would silently satisfy the
+    # hash gates and retire against an UPDATE request.
+    if presented.operation != issued_req.operation:
+        raise TicketError(
+            f"ticket {ticket_id!r} operation mismatch: "
+            f"presented={presented.operation!r}, "
+            f"issued={issued_req.operation!r}",
             code=OSW_106,
         )
 

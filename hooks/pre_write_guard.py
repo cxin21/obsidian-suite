@@ -507,7 +507,28 @@ def _handle_edit(
     # Compare the hook-recomputed hashes against the ticket's stored
     # hashes. The brief is explicit: source drift is OSW-401,
     # patch drift is OSW-402.
-    if issued.source_sha256 is not None and issued.source_sha256 != source_sha:
+    #
+    # SECURITY: a CREATE ticket stores ``source_sha256=None`` and
+    # ``patch_sha256=None``; the legacy ``is not None`` guards
+    # silently passed that case and the UPDATE consume then
+    # succeeded because ``_validate_hashes`` only checks source/patch
+    # when the issued operation is ``"update"``. As a defense in
+    # depth we (a) require the issued operation to be ``"update"``,
+    # and (b) tighten the two ``is not None`` guards to direct
+    # ``!=`` comparisons so a None issued value vs a real recomputed
+    # value is rejected as drift rather than silently accepted.
+    if issued.operation != "update":
+        return _deny_payload(
+            f"ticket {ticket_id!r} was issued for {issued.operation!r} "
+            "but the hook is processing an Edit. Re-issue the ticket via "
+            "the writer's update path (obsidian-suite:writing or "
+            "lifecycle/link skills) so source_sha256 and patch_sha256 "
+            "are bound to the current source and the exact old/new "
+            "patch payload.",
+            code=OSW_106,
+            vault_relative=rel,
+        )
+    if issued.source_sha256 != source_sha:
         return _deny_payload(
             "source file has changed since the ticket was issued "
             f"(file_sha={source_sha[:12]}, ticket_sha={issued.source_sha256[:12]}); "
@@ -516,7 +537,7 @@ def _handle_edit(
             vault_relative=rel,
             short_hash=source_sha[:4],
         )
-    if issued.patch_sha256 is not None and issued.patch_sha256 != patch_sha:
+    if issued.patch_sha256 != patch_sha:
         return _deny_payload(
             "Edit patch payload does not match the ticket's "
             f"patch_sha256 (patch={patch_sha[:12]}, "
@@ -607,14 +628,31 @@ def _validate_create_ticket(
 
     presented = _presented_hashes(data_for_ticket_id)
     kind = _ticket_kind(category)
-    # Prefer the caller's presented sha when provided; this is the
-    # path that surfaces OSW-105 (content drift between ticket and
-    # presented content). Fall back to a fresh recomputation when
-    # the envelope has no presented sha (caller did not snapshot).
-    if presented["content"]:
-        content_sha: str | None = str(presented["content"])
+    # SECURITY: the hook MUST independently hash the actual Write
+    # payload (the bytes that will land on disk) and compare that
+    # against any presented_sha256 in the envelope. Trusting
+    # presented_sha256 alone allowed an attacker to snapshot a
+    # harmless hash, mutate tool_input.content after the ticket was
+    # issued, and still pass the consume path because the ticket
+    # and envelope agreed on a value that no longer reflected the
+    # real bytes. See task-P5.3-brief.md §"OSW-105 content drift".
+    recomputed_sha: str | None = _sha256(content) if content else None
+    presented_content_sha: str | None = str(presented["content"]) if presented["content"] else None
+    if presented_content_sha is not None:
+        if recomputed_sha != presented_content_sha:
+            short = recomputed_sha[:4] if recomputed_sha is not None else "none"
+            return _deny_payload(
+                "Write content sha256 drift between the ticket snapshot "
+                "(presented_sha256) and the actual tool_input.content. "
+                "Re-issue the ticket against the current Write payload "
+                "or remove the presented_sha256 from the envelope.",
+                code=OSW_105,
+                vault_relative=rel,
+                short_hash=short,
+            )
+        content_sha: str | None = recomputed_sha
     elif content:
-        content_sha = _sha256(content)
+        content_sha = recomputed_sha
     else:
         content_sha = None
     req = TicketRequest(
