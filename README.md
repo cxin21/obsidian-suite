@@ -16,11 +16,11 @@
 ```powershell
 codex plugin marketplace add cxin21/obsidian-suite --ref main
 codex plugin marketplace list
-codex plugin list --marketplace obsidian-suite --available --json
-codex plugin add obsidian-suite@obsidian-suite
+codex plugin list --marketplace obsidian-suite-marketplace --available --json
+codex plugin add obsidian-suite@obsidian-suite-marketplace
 ```
 
-如果 CLI 返回的 `marketplaceName` 不是 `obsidian-suite`，使用实际名称：
+如果 CLI 返回的 `marketplaceName` 不是 `obsidian-suite-marketplace`，使用实际名称：
 
 ```powershell
 codex plugin add obsidian-suite@<marketplaceName>
