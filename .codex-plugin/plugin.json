@@ -1,0 +1,27 @@
+{
+  "name": "obsidian-suite",
+  "version": "0.2.0",
+  "description": "面向 Codex 的受治理 Obsidian 知识库工作流，提供写作、生命周期、链接、召回和 Kepano 工具路由。",
+  "author": {
+    "name": "cxin21",
+    "url": "https://github.com/cxin21"
+  },
+  "repository": "https://github.com/cxin21/obsidian-suite",
+  "license": "MIT",
+  "keywords": ["obsidian", "vault", "notes", "knowledge-management", "PARA"],
+  "skills": "./skills/",
+  "hooks": "./hooks/codex-hooks.json",
+  "interface": {
+    "displayName": "Obsidian Suite",
+    "shortDescription": "在 Codex 中安全管理 Obsidian Vault。",
+    "longDescription": "Codex 原生适配会校验 apply_patch 的 Vault 写入、记录写入效果、识别捕获意图并输出会话报告；正式目录写入仍由策略和一次性能力授权控制。",
+    "developerName": "cxin21",
+    "category": "Productivity",
+    "capabilities": ["Interactive", "Read", "Write"],
+    "defaultPrompt": [
+      "使用 obsidian-suite:writing 创建一条受治理的 Inbox 笔记。",
+      "使用 obsidian-suite:recall 在有界预算内召回相关笔记。",
+      "使用 obsidian-suite:lifecycle 分类一条已接受的 Inbox 笔记。"
+    ]
+  }
+}

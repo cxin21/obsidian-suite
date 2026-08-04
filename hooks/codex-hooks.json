@@ -1,0 +1,77 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^Skill$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -X utf8 \"${PLUGIN_ROOT}/hooks/pre-skill-marker.py\"",
+            "commandWindows": "py -3 -X utf8 \"$env:PLUGIN_ROOT/hooks/pre-skill-marker.py\"",
+            "timeout": 10
+          }
+        ],
+        "description": "Drop a capability when an obsidian-suite skill is explicitly invoked.",
+        "id": "obsidian-suite:codex-pre-skill-marker"
+      },
+      {
+        "matcher": "^apply_patch$|^Edit$|^Write$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -X utf8 \"${PLUGIN_ROOT}/hooks/codex-pre-write-guard.py\"",
+            "commandWindows": "py -3 -X utf8 \"$env:PLUGIN_ROOT/hooks/codex-pre-write-guard.py\"",
+            "timeout": 10
+          }
+        ],
+        "description": "Validate Codex apply_patch mutations against Vault policy and capability scope.",
+        "id": "obsidian-suite:codex-pre-write-guard"
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^apply_patch$|^Edit$|^Write$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -X utf8 \"${PLUGIN_ROOT}/hooks/codex-post-write-processor.py\"",
+            "commandWindows": "py -3 -X utf8 \"$env:PLUGIN_ROOT/hooks/codex-post-write-processor.py\"",
+            "timeout": 10
+          }
+        ],
+        "description": "Record successful Codex Vault mutations without applying maintenance automatically.",
+        "id": "obsidian-suite:codex-post-write-processor"
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -X utf8 \"${PLUGIN_ROOT}/hooks/prompt-intent.py\"",
+            "commandWindows": "py -3 -X utf8 \"$env:PLUGIN_ROOT/hooks/prompt-intent.py\"",
+            "timeout": 10
+          }
+        ],
+        "description": "Suggest the appropriate Obsidian skill for capture and recall prompts.",
+        "id": "obsidian-suite:codex-prompt-intent"
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -X utf8 \"${PLUGIN_ROOT}/hooks/codex-stop-report.py\"",
+            "commandWindows": "py -3 -X utf8 \"$env:PLUGIN_ROOT/hooks/codex-stop-report.py\"",
+            "timeout": 10
+          }
+        ],
+        "description": "Report session Vault writes as a read-only summary.",
+        "id": "obsidian-suite:codex-stop-report"
+      }
+    ]
+  }
+}
