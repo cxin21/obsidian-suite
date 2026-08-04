@@ -43,16 +43,25 @@ class ConfigTest(unittest.TestCase):
                 os.chdir(self._cwd)
 
     def test_is_vault_path_membership(self):
-        os.environ["OBSIDIAN_VAULT_PATH"] = "C:/vaultA"
-        self.assertTrue(config.is_vault_path("C:/vaultA/note.md"))
-        self.assertTrue(config.is_vault_path("C:/vaultA"))
-        self.assertFalse(config.is_vault_path("C:/vaultB/note.md"))
-        self.assertFalse(config.is_vault_path(""))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = os.path.join(tmp, "vaultA")
+            os.makedirs(os.path.join(root, ".obsidian"))
+            os.environ["OBSIDIAN_VAULT_PATH"] = root
+            self.assertTrue(config.is_vault_path(os.path.join(root, "note.md")))
+            self.assertTrue(config.is_vault_path(root))
+            self.assertFalse(config.is_vault_path(os.path.join(tmp, "vaultB", "note.md")))
+            self.assertFalse(config.is_vault_path(""))
 
     def test_vault_root_of(self):
-        os.environ["OBSIDIAN_VAULT_PATH"] = "C:/vaultA"
-        self.assertEqual(config.vault_root_of("C:/vaultA/20-Areas/x.md"), "C:/vaultA")
-        self.assertIsNone(config.vault_root_of("C:/other/x.md"))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = os.path.join(tmp, "vaultA")
+            os.makedirs(os.path.join(root, ".obsidian"))
+            os.environ["OBSIDIAN_VAULT_PATH"] = root
+            self.assertEqual(
+                config.vault_root_of(os.path.join(root, "20-Areas", "x.md")),
+                root.replace("\\", "/"),
+            )
+            self.assertIsNone(config.vault_root_of(os.path.join(tmp, "other", "x.md")))
 
 if __name__ == "__main__":
     unittest.main()

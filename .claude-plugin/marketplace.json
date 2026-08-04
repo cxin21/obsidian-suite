@@ -1,5 +1,6 @@
 {
   "name": "obsidian-suite-marketplace",
+  "description": "Governed Obsidian capture, recall, and maintenance for Claude Code",
   "owner": {
     "name": "cxin21",
     "email": "cxin21@users.noreply.github.com"
@@ -8,7 +9,7 @@
     {
       "name": "obsidian-suite",
       "source": "./",
-      "description": "Unified Obsidian vault management: 4 sub-skills (writing / lifecycle / link / kepano-tools) + 1 hub hook",
+      "description": "Governed Obsidian capture, lifecycle, links, recall, and Kepano tool routing with policy-backed hooks",
       "version": "0.1.0"
     }
   ]

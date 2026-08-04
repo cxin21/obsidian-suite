@@ -1,103 +1,90 @@
 ---
 name: lifecycle
-description: "笔记生命周期 hub：classify (PARA + OKM) + consolidate (合并/归档) + report (仪表盘) 三合一. Migrated from obsidian-classify + obsidian-consolidate + obsidian-report."
-domain: PostToolUse:Write hook 已实现（仅记录写入 + Inbox 提示）；完整 classify/consolidate/report 由 agent 调本 skill
+description: "笔记生命周期 hub：提出 PARA 路由、合并、取代、归档和报告；变更仅通过已接受 manifest 执行。"
+domain: PostToolUse records observations; the agent invokes this skill for reviewed lifecycle work.
 ---
 
 # obsidian-suite:lifecycle
 
-**Hub 路由**：根据触发器决定走哪个子逻辑。
+Lifecycle is advisory by default. It reads notes and policy, returns a route or maintenance proposal, and makes no formal-directory change until the user accepts a content-addressed manifest.
 
-| Trigger | Routes To |
-|---|---|
-| agent 调本 skill（PostToolUse:Write hook 已实现，仅记录写入 + Inbox 提示） | **classify** 子逻辑 |
-| agent 调本 skill（Stop hook 已实现，仅汇总） | **consolidate** 子逻辑 |
-| 用户说"生成报告/仪表盘" / agent 调本 skill | **report** 子逻辑 |
+Fast path: `capture -> classify -> validate -> canonical candidate or pending review`.
 
-> **触发前置（v0.2）**：写任何 vault 文件（含本 skill 生成的 `.consolidate-plan-*` / `.weekly-report-*` 建议/计划文件）前，先执行 `python "${CLAUDE_PLUGIN_ROOT}/hooks/lib/mark.py" drop` 落 marker，否则被 `pre-write-guard` deny。
+The user supplies content and intent during Capture. The system derives links, freshness, MOC candidates, and review reasons. Only owner ambiguity, route conflict, formal schema failure, supersede, archive, or overwrite risk should interrupt the user; review suggestions stay advisory and never write the Vault directly.
 
----
+The human routing source is the configured Vault document `<vault>/docs/FILE-ROUTING-GUIDE.md`; content rules come from `<vault>/docs/FILE-CONTENT-SPEC.md`. The executable projection is plugin `docs/vault-policy.yaml`, anchored at `policy_version: 1`.
 
-## 子逻辑 1: classify
+## Classify and maintain
 
-**触发域**: agent 调本 skill（PostToolUse:Write hook 已实现，仅记录写入 + Inbox 提示）。
+1. Read the Inbox note and validate its schema.
+2. Route by owner, intent, lifecycle, and confidence. Confidence below the policy threshold stays in `00-Inbox/pending_review`; never guess a path.
+3. Return a dry-run proposal with exact create/edit/move/restore operations. Four-quadrant context is event and manifest metadata, not note frontmatter.
+4. Build and review the manifest. There are no direct maintenance writes.
+5. Accept the exact manifest, drop its lifecycle capability, apply, and verify:
 
-**职责**:
-1. 读新笔记内容
-2. 判断 PARA（决策树见 <vault>/docs/FILE-ROUTING-GUIDE.md §1）：有截止→Projects / 长期→Areas / 主题→Resources / 过期→Archive
-3. 判断 OKM：永恒→timeless / 时间戳→dated / 索引→pointer
-4. 生成 tags(3-5) + summary(5句)
-5. 校验 area ∈ <vault>/docs/area-registry.md；不在 → 按 area-registry.md「新增 area」流程先记 log.md 一条，再在 registry 追加（dry 检查），通过后才继续
-6. confidence ≥ 0.7 → mv 到正式目录
-7. confidence < 0.7 → 留 pending_review
+Run from `${CLAUDE_PLUGIN_ROOT}`:
 
-**frontmatter 更新**:
-```yaml
-para: 10-Projects|20-Areas|30-Resources|40-Archive
-area: <聚类名>
-confidence: 0-1
-okm: timeless|dated|pointer
-kind: knowledge|decision|pointer|plan  # 知识层禁 change/evidence/log
-valid_until: YYYY-MM-DD  # okm: dated 时必填，否则 pre-write-guard deny
+```powershell
+python hooks/lib/mark.py accept --capability lifecycle --manifest-file MANIFEST.json
+python hooks/lib/mark.py drop --capability lifecycle --manifest MANIFEST_ID
 ```
 
-**不做**: 不改正文 / 不建子目录 / 不删任何内容
+Acceptance binds the lifecycle capability to the current policy digest, exact target set, and each target's operation type. `create`, `edit`, `move`, and `restore` cannot authorize one another.
 
-**失败回退**: mv 失败 → 留 unprocessed，下次再试
+## Reversible transaction
 
----
+Use `build_manifest`, `apply_manifest`, and `verify_manifest` in that order. Before mutation, `apply_manifest` creates the manifest's own backup and records the pre-image SHA-256; after mutation it records the post-image SHA-256. Always run verification.
 
-## 子逻辑 2: consolidate
+If apply or verification fails, stop and preserve the backup. `rollback_manifest` restores only that manifest's backup, and rollback refuses unexpected drift. Reissue the capability if a claim is uncertain; never delete an uncertain claim file.
 
-**触发域**: agent 调本 skill（Stop hook 已实现，仅汇总）。
+Rollback authorization is explicit at the host adapter/pre-write boundary:
 
-**职责**:
-1. 扫描本周新增笔记
-2. 检测：重复主题 / 矛盾 / 可合并 / 应归档
-3. 生成 dry_run 计划
-4. 写到 `00-Inbox/pending_review/.consolidate-plan-YYYY-MM-DD.md`
+Run from `${CLAUDE_PLUGIN_ROOT}`:
 
-**强制约束**:
-- dry_run=true（不直接改 vault）
-- 合并保留 .history/ 备份
-- 删除操作列清单（人批准才执行）
-- 跨 PARA 移动列清单（人批准才执行）
-
-**不做**: 不直接执行 / 不改正式目录 / 不删任何内容
-
----
-
-## 子逻辑 3: report
-
-**触发域**: Stop hook（consolidate 之后）或用户说"生成报告"。
-
-**职责**: 生成 vault 仪表盘：
-1. **健康度**：总笔记 / PARA 分布 / OKM 分布 / avg confidence / 僵尸数
-2. **本周活动**：新增 / agent 分类数 / consolidate 计划 / 待 review
-3. **进化趋势**：本月 vs 上月
-4. **知识保鲜巡检**（2026-08-01 起）：扫描全部笔记，列出：
-   - 🔴 **过期项**：`okm: dated` 且 `valid_until < today`（含 dated 无 valid_until）
-   - 🟠 **缺项**：dated 无 valid_until / 缺 `kind`（存量债）
-   处置三选一：**刷新**（续期 valid_until）/ **取代**（建 supersedes 链标旧）/ **归档**（移 40-Archive 或删）
-
-**输出**:
-- 文件：`00-Inbox/processed/.weekly-report-YYYY-MM-DD.md`
-- Chat：3-5 行摘要
-
-**Chat 模板**:
-```
-📊 Vault Report (YYYY-MM-DD)
-总 N (+M) | PARA P/A/R/Arc | OKM t%/d%/p%
-avg confidence 0.XX | 僵尸 N
-⏸ N 待review | ⏸ N 待批准 | ⚠️ N 过期
-趋势：一句话
+```powershell
+python hooks/lib/mark.py accept --capability rollback --manifest-file MANIFEST.json
+python hooks/lib/mark.py drop --capability rollback --manifest MANIFEST_ID
 ```
 
-**不做**: 不改 vault / 不主动推送
+`rollback_manifest` is a low-level transaction API: it validates backup provenance and drift, but it does not inspect or consume state capability. The host adapter must consume the exact accepted rollback capability before invoking it; an agent or user-facing workflow must not call the low-level API directly.
 
----
+## Schema and lifecycle reminders
 
-## 关联
-- 由 `obsidian-suite:writing` 触发 classify
-- 在 Stop hook 串行：consolidate → report
-- **Phase 2 实现**: hub hook 接管 PostToolUse:Write + Stop 事件路由
+- `okm: timeless | dated | pointer`
+- `okm=dated -> valid_until`
+- `okm=pointer -> body wikilink`
+- `status=archived -> 40-Archive/`
+- `kind=plan -> 40-Archive/plans/ or .superpowers/`
+- Hard constraints block. Routing, consolidation, supersession, and archive proposals are advisory by default.
+
+## Second-brain maintenance
+
+Freshness and supersedes scans are read-only proposals. A supersedes plan may
+add reciprocal metadata links, but it never changes status, moves a file, or
+deletes an old note by itself. Review the exact operations, accept the current
+manifest, consume the lifecycle capability, apply, and verify. No automatic
+merge, automatic archive, automatic deletion, or automatic reorder is allowed.
+
+Maintenance rhythm:
+
+- each write: route, validate, and record the policy/snapshot digest;
+- each recall: refresh freshness, conflicts, and gaps in the evidence packet;
+- daily or per session: show a small prioritized read-only queue;
+- weekly: accept only high-value maintenance manifests after review;
+- monthly: review repeated ambiguity and ignored warnings.
+
+The queue is a proposal surface only. Conflict, supersede, archive, and policy
+source-drift items require explicit confirmation and never apply themselves.
+If a shared snapshot is `partial` or `failed`, report the evidence gap and
+re-run a bounded diagnostic before proposing a formal operation. Snapshot
+status never grants authorization.
+
+## Boundaries
+
+- no direct maintenance writes
+- delete is unsupported
+- no implicit reorder
+- no implicit archive
+- no unreviewed cross-PARA move
+- report and Stop behavior are read-only unless a separate accepted manifest authorizes exact targets
+- `OBSIDIAN_BYPASS_SKILL=1` is audited with reason, actor, target, and timestamp; `bypass logging fails -> deny`

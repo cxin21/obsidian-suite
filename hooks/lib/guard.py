@@ -1,5 +1,7 @@
 """内容保鲜校验（知识层 frontmatter 规则）。"""
 import re
+import validator
+from policy import load_policy
 
 VALID_KINDS = ("knowledge", "decision", "pointer", "plan")
 OPERATIONAL_KINDS = ("change", "evidence", "log")
@@ -34,24 +36,16 @@ def _has_okm(content):
     return bool(re.search(r"^okm:", head, flags=re.MULTILINE))
 
 def check_freshness(content, file_path):
-    file_path = file_path.replace("\\", "/")
-    if not _has_okm(content):
-        return False, "vault 写入必须走 obsidian-suite:writing skill（自动补 frontmatter）。当前内容缺 okm 字段。"
-    fm = parse_frontmatter(content)
-    kind = fm.get("kind", "").strip()
-    okm = fm.get("okm", "").strip().lower()
-    valid_until = fm.get("valid_until", "").strip()
-    is_knowledge = any(d in file_path for d in KNOWLEDGE_LAYER_DIRS)
-    if is_knowledge and not kind:
-        return False, "知识保鲜规范：知识层笔记 frontmatter 必须含 `kind`（knowledge|decision|pointer|plan）。"
-    if is_knowledge and okm == "dated" and not valid_until:
-        return False, "知识保鲜规范：`okm: dated` 必须带 `valid_until: YYYY-MM-DD`。"
-    if is_knowledge and kind not in VALID_KINDS:
-        return False, f"知识保鲜规范：`kind` 必须是 {'|'.join(VALID_KINDS)} 之一，当前为 '{kind}'。"
-    if kind in OPERATIONAL_KINDS:
-        if any(d in file_path for d in KNOWLEDGE_LAYER_DIRS):
-            hint = "项目 git / CHANGES.md" if kind in ("change", "log") else "项目 test-report/"
-            return False, f"知识保鲜规范：知识层禁止 `kind: {kind}`。{kind} 属操作/事件内容，去{hint}。"
-    if kind == "plan" and not any(p in file_path for p in PLAN_ALLOWED_PATHS):
-        return False, "知识保鲜规范：`kind: plan` 只允许落到 40-Archive/plans/ 或 .superpowers/。"
-    return True, ""
+    """Compatibility adapter preserving the historical ``(ok, reason)`` API."""
+    errors = validator.freshness_result(file_path, content, load_policy(""))
+    if not errors:
+        return True, ""
+    messages = {
+        "missing_required:okm": "vault 写入必须走 obsidian-suite:writing skill（自动补 frontmatter）。当前内容缺 okm 字段。",
+        "missing_required:kind": "知识保鲜规范：知识层笔记 frontmatter 必须含 `kind`（knowledge|decision|pointer|plan）。",
+        "missing_valid_until": "知识保鲜规范：`okm: dated` 必须带 `valid_until: YYYY-MM-DD`。",
+        "invalid_kind": "知识保鲜规范：`kind` 必须是 knowledge|decision|pointer|plan 之一。",
+        "operational_kind_outside_exception": "知识保鲜规范：知识层禁止操作/事件 kind。",
+        "plan_outside_allowed_path": "知识保鲜规范：`kind: plan` 只允许落到 40-Archive/plans/ 或 .superpowers/。",
+    }
+    return False, messages.get(errors[0], errors[0])

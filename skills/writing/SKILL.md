@@ -1,52 +1,81 @@
 ---
 name: writing
-description: "记一下/写个笔记 → 自动 frontmatter + 写 vault Inbox（Migrated from obsidian-write, excluded backfill/claude-mem integration per user decision）"
-trigger: UserPromptSubmit hook 检测"记一下/写/保存"关键词
+description: "记一下/写个笔记 -> 生成完整 frontmatter，并创建一个受治理的 vault Inbox capture。"
+trigger: UserPromptSubmit detects capture intent such as 记一下, 写个笔记, or 保存.
 ---
 
 # obsidian-suite:writing
 
-## 触发域
-**UserPromptSubmit hook** 检测用户输入含 "记一下/写/保存" 关键词。
+Use this skill for a new note capture. It creates one note under `<vault>/00-Inbox/unprocessed/`; it does not classify into a formal PARA directory.
 
-## 触发前置（v0.2）
-- 本 skill 被调用时，`pre-skill-marker` hook 会自动落 marker（TTL 默认 5 分钟）。
-- 之后对 vault 的 Write/Edit/MultiEdit 才会被 `pre-write-guard` 放行。
-- **不调本 skill 直接写 vault → 会被 deny。** 绕过：`OBSIDIAN_BYPASS_SKILL=1`。
-- vault 路径：`OBSIDIAN_VAULT_PATH` env（逗号分隔多 vault），未设置则从 cwd 向上找 `.obsidian/`。
+Fast path: `capture -> classify -> validate -> canonical candidate or pending review`.
 
-## 职责
-1. 接收内容
-2. 自动 frontmatter（title/created/okm=dated/kind/tags/summary/confidence=0.5）
-3. 写 `<vault>/00-Inbox/unprocessed/YYYY-MM-DD-{slug}.md`（vault 根取 `OBSIDIAN_VAULT_PATH` env 或 `.obsidian/` 自动发现，见「触发前置」）
-4. announce："已写入 Inbox，classify 会自动处理"
+The user supplies content and intent. The system derives links, freshness, MOC candidates, and review reasons. During Capture, interrupt only for owner ambiguity, route conflict, formal schema failure, supersede, archive, or overwrite risk. Do not interrupt for tags, backlinks, or MOC membership questions.
 
-## frontmatter
+## Authorization
+
+Writing uses a capability-scoped one-shot authorization:
+
+Run from `${CLAUDE_PLUGIN_ROOT}`:
+
+```powershell
+python hooks/lib/mark.py drop --capability writing
+python hooks/lib/mark.py drop --capability writing --target <absolute-target>
+```
+
+The capability permits one `create` under `00-Inbox` and is consumed on success. It does not permit Edit, MultiEdit, cross-vault access, or a formal-directory create. There is no global TTL authorization.
+
+A historical timestamp-shaped record remains as legacy Inbox-only compatibility for one Inbox create. Do not rely on that compatibility for new workflows.
+
+## Capture workflow
+
+1. Resolve the configured vault from `OBSIDIAN_VAULT_PATH` or upward `.obsidian/` discovery.
+2. Search for an existing canonical note before creating a duplicate.
+3. Prepare complete frontmatter and content.
+4. Resolve the final target, then drop the writing capability immediately before the Write with that exact target.
+5. Create `<vault>/00-Inbox/unprocessed/YYYY-MM-DD-{slug}.md`.
+6. Report the created path; lifecycle routing remains a separate reviewed action.
+
+Minimum frontmatter:
+
 ```yaml
 ---
-title: "<抽>"
+title: "Short title"
 created: YYYY-MM-DD
 status: draft
 okm: dated
-kind: knowledge|decision|pointer|plan
-valid_until: +90d
-tags: [<3-5 keywords>]
+kind: knowledge
+valid_until: YYYY-MM-DD
+tags: [keyword-one, keyword-two, keyword-three]
 confidence: 0.5
-summary: |
-  <1-5 句结论>
-source: <URL 或本地路径>
+summary: "One to five sentences."
+source: "URL or local source"
 ---
 ```
 
-`kind` 从 `knowledge|decision|pointer|plan` 中选一（必填，pre-write-guard 会校验）。
+Policy enum: `okm: timeless | dated | pointer`.
 
-## 不做
-- 不判 PARA（classify 处理）
-- 不建子目录/MOC
-- **不集成 claude-mem**（backfill 单独保留在 `~/.claude/skills/obsidian-backfill/`，不在 plugin 里）
-- 不写正式目录（classify 处理）；frontmatter 规范见 `<vault>/docs/FILE-CONTENT-SPEC.md`（vault 根同上）
-- **知识层禁 change/evidence/log**：变更流水去项目 git/CHANGES.md，测试证据/真测去项目 test-report/，CI 日志去 log.md——这类操作/事件内容不写 vault（pre-write-guard 会 deny）
+Cross-field rules:
 
-## 关联
-- hub hook `pre-write-guard.py` 守护：vault 写入必须含 `okm:` frontmatter
-- 由 `obsidian-suite:lifecycle` 的 classify 子逻辑接力处理 PARA 分类
+- `okm=dated -> valid_until`
+- `okm=pointer -> body wikilink`
+- `status=archived -> 40-Archive/`
+- `kind=plan -> 40-Archive/plans/ or .superpowers/`
+
+Hard constraints block; routing and enrichment remain advisory by default. The full human-readable content contract is in the configured Vault at `<vault>/docs/FILE-CONTENT-SPEC.md`. The plugin executes its `docs/vault-policy.yaml` projection at `policy_version: 1`.
+
+## Boundaries
+
+- Do not write directly to formal directories.
+- Do not create MOCs or backlinks implicitly.
+- Do not store change/evidence/log operational material in the knowledge layer.
+- Do not integrate capture with claude-mem; `obsidian-backfill` remains separate.
+- `OBSIDIAN_BYPASS_SKILL=1` requires explicit user approval and an audit event. `bypass logging fails -> deny`.
+
+## Second-brain handoff
+
+After capture, recall starts with INDEX/MOC and returns bounded canonical,
+related, freshness, conflict, and gap evidence. Link and MOC suggestions are
+advisory and capped at 5; they are reviewed and accepted through a
+capability-scoped manifest before any maintenance operation is applied. No
+automatic merge, archive, deletion, or reorder follows a capture.

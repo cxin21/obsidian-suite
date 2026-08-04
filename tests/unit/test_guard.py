@@ -54,5 +54,12 @@ class GuardTest(unittest.TestCase):
         ok, reason = guard.check_freshness(w("okm: pointer"), "log.md")
         self.assertTrue(ok, reason)
 
+    def test_crlf_frontmatter_remains_compatible(self):
+        ok, reason = guard.check_freshness(
+            "---\r\nokm: timeless\r\nkind: knowledge\r\n---\r\n# 内容",
+            "20-Areas/语言/a.md",
+        )
+        self.assertTrue(ok, reason)
+
 if __name__ == "__main__":
     unittest.main()

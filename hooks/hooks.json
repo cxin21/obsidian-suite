@@ -12,7 +12,13 @@
           }
         ],
         "description": "obsidian-suite:writing 被调时自动落 skill marker（TTL 5min）。",
-        "id": "obsidian-suite:pre-skill-marker"
+        "id": "obsidian-suite:pre-skill-marker",
+        "capability_metadata": {
+          "capabilities": ["writing", "lifecycle", "link", "rollback"],
+          "authorization": "explicit_skill_adapter",
+          "implicit_reorder": false,
+          "implicit_archive": false
+        }
       },
       {
         "matcher": "Write|Edit|MultiEdit",
@@ -24,7 +30,13 @@
           }
         ],
         "description": "obsidian-suite hub hook: vault Write/Edit/MultiEdit 需先调 obsidian-suite:writing（skill marker 门禁）。绕过：OBSIDIAN_BYPASS_SKILL=1。",
-        "id": "obsidian-suite:pre-write-guard"
+        "id": "obsidian-suite:pre-write-guard",
+        "capability_metadata": {
+          "capabilities": ["writing", "lifecycle", "link", "rollback"],
+          "authorization": "operation_target_manifest_bound",
+          "implicit_reorder": false,
+          "implicit_archive": false
+        }
       }
     ],
     "UserPromptSubmit": [
@@ -43,7 +55,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Write",
+        "matcher": "Write|Edit|MultiEdit",
         "hooks": [
           {
             "type": "command",
@@ -52,7 +64,13 @@
           }
         ],
         "description": "vault 写入后记录 + Inbox 分类提示。",
-        "id": "obsidian-suite:post-write-processor"
+        "id": "obsidian-suite:post-write-processor",
+        "capability_metadata": {
+          "capabilities": ["writing", "lifecycle", "link", "rollback"],
+          "authorization": "observation_only",
+          "implicit_reorder": false,
+          "implicit_archive": false
+        }
       }
     ],
     "Stop": [
@@ -66,7 +84,13 @@
           }
         ],
         "description": "会话结束输出 vault 写入报告。",
-        "id": "obsidian-suite:stop-report"
+        "id": "obsidian-suite:stop-report",
+        "capability_metadata": {
+          "capabilities": ["writing", "lifecycle", "link", "rollback"],
+          "authorization": "read_only_summary",
+          "implicit_reorder": false,
+          "implicit_archive": false
+        }
       }
     ]
   }

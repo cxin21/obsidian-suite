@@ -1,7 +1,7 @@
 {
   "name": "obsidian-suite",
   "version": "0.1.0",
-  "description": "Unified Obsidian vault management: 4 sub-skills (writing / lifecycle / link / kepano-tools) + 1 hub hook (pre-write-guard). Replaces the 5 local obsidian skills (write/classify/consolidate/link/report). backfill stays as a separate skill.",
+  "description": "Governed Obsidian capture, lifecycle, links, recall, and Kepano tool routing with policy-backed hooks, bounded maintenance, and reversible manifests.",
   "author": {
     "name": "cxin21",
     "url": "https://github.com/cxin21"

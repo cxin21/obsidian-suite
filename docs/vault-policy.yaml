@@ -1,0 +1,82 @@
+{
+  "policy_version": 1,
+  "source_documents": [
+    "docs/FILE-ROUTING-GUIDE.md",
+    "docs/FILE-CONTENT-SPEC.md"
+  ],
+  "frontmatter": {
+    "required": ["okm", "title", "created", "tags", "status", "kind"],
+    "okm": ["timeless", "dated", "pointer"],
+    "status": ["draft", "active", "archived"],
+    "kind": ["knowledge", "decision", "pointer", "plan"],
+    "title_max_chars": 20,
+    "tags_min": 3,
+    "tags_max": 5,
+    "archive_class": ["change", "evidence", "log", "plan"]
+  },
+  "routing": {
+    "roots": ["00-Inbox", "10-Projects", "20-Areas", "30-Resources", "40-Archive"],
+    "rules": [
+      {
+        "id": "project-owner",
+        "precedence": 100,
+        "selector": "10-Projects/{owner}/",
+        "target": "10-Projects/{owner}/{slug}.md"
+      },
+      {
+        "id": "area-root",
+        "precedence": 200,
+        "selector": "20-Areas/{area}/",
+        "target": "20-Areas/{area}/{slug}.md"
+      },
+      {
+        "id": "resource-root",
+        "precedence": 300,
+        "selector": "30-Resources/{topic}/",
+        "target": "30-Resources/{topic}/{slug}.md"
+      },
+      {
+        "id": "pending-review",
+        "precedence": 400,
+        "selector": "00-Inbox/pending_review/",
+        "target": "00-Inbox/pending_review/{slug}.md"
+      },
+      {
+        "id": "docs-exception",
+        "precedence": 500,
+        "selector": "docs/",
+        "target": "docs/{slug}.md"
+      },
+      {
+        "id": "archive-exception",
+        "precedence": 600,
+        "selector": "40-Archive/{class}/",
+        "target": "40-Archive/{class}/{slug}.md"
+      }
+    ],
+    "pending_review": "00-Inbox/pending_review",
+    "archive": "40-Archive",
+    "confidence_threshold": 0.7,
+    "unknown_owner": "00-Inbox/pending_review"
+  },
+  "freshness": {
+    "windows_days": [30, 14, 3],
+    "dated_kinds": ["decision", "plan"],
+    "requires_valid_until": true
+  },
+  "supersession": {
+    "new_link_field": "supersedes",
+    "old_link_field": "superseded_by",
+    "archived_status": "archived"
+  },
+  "exceptions": {
+    "paths": ["docs", "50-Daily", "90-MOCs", "99-Templates"],
+    "operational_kinds": ["log", "report", "test-report", "index", "readme"]
+  },
+  "capabilities": {
+    "writing": ["create_inbox"],
+    "lifecycle": ["move", "archive", "supersede"],
+    "link": ["add_backlink", "update_moc"],
+    "rollback": ["restore_manifest"]
+  }
+}

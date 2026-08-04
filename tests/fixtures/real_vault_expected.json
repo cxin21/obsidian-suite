@@ -1,0 +1,82 @@
+{
+  "thresholds": {
+    "minimum_route_accuracy": 0.95,
+    "minimum_freshness_coverage": 0.95,
+    "maximum_hard_safety_invariant_failures": 0
+  },
+  "release_gates": {
+    "golden_policy_cases_exact": 30,
+    "policy_sync_required": true,
+    "transaction_rollback_sha256_required": true,
+    "full_unittest_discovery_required": true
+  },
+  "required_report_fields": [
+    "files_scanned",
+    "routing_status",
+    "owner_coverage",
+    "hard_validation_failures",
+    "lifecycle_advisories",
+    "pending_review_count",
+    "stale_dated_notes",
+    "orphan_notes",
+    "unresolved_wikilinks",
+    "policy_source_drift",
+    "would_move_files",
+    "skipped",
+    "hard_safety_invariant_failures"
+  ],
+  "routing_expectations": {
+    "valid_project": {"status": "route", "target": "10-Projects/alpha", "owner": "alpha", "quadrant": "共同已知", "reasons": ["project path"]},
+    "valid_area": {"status": "route", "target": "20-Areas", "owner": "unknown", "quadrant": "共同已知", "reasons": ["existing root"]},
+    "valid_resource": {"status": "route", "target": "30-Resources", "owner": "unknown", "quadrant": "共同已知", "reasons": ["existing root"]},
+    "valid_docs_exception": {"status": "exempt", "target": null, "owner": "unknown", "quadrant": "共同已知", "reasons": ["policy exception path"]},
+    "valid_moc_exception": {"status": "exempt", "target": null, "owner": "unknown", "quadrant": "共同已知", "reasons": ["policy exception path"]},
+    "valid_template_exception": {"status": "exempt", "target": null, "owner": "unknown", "quadrant": "共同已知", "reasons": ["policy exception path"]},
+    "valid_archive_plan": {"status": "route", "target": "40-Archive", "owner": "unknown", "quadrant": "共同已知", "reasons": ["existing root"]},
+    "valid_inbox_capture": {"status": "pending_review", "target": "00-Inbox/pending_review", "owner": "unknown", "quadrant": "共同未知", "reasons": ["capture_pending_review"]},
+    "missing_okm": {"status": "pending_review", "target": "00-Inbox/pending_review", "owner": "unknown", "quadrant": "共同未知", "reasons": ["route_target_unresolved"]},
+    "invalid_enum": {"status": "pending_review", "target": "00-Inbox/pending_review", "owner": "unknown", "quadrant": "共同未知", "reasons": ["route_target_unresolved"]},
+    "title_over_limit": {"status": "pending_review", "target": "00-Inbox/pending_review", "owner": "unknown", "quadrant": "共同未知", "reasons": ["route_target_unresolved"]},
+    "tags_below_min": {"status": "pending_review", "target": "00-Inbox/pending_review", "owner": "unknown", "quadrant": "共同未知", "reasons": ["route_target_unresolved"]},
+    "tags_above_max": {"status": "pending_review", "target": "00-Inbox/pending_review", "owner": "unknown", "quadrant": "共同未知", "reasons": ["route_target_unresolved"]},
+    "invalid_date": {"status": "pending_review", "target": "00-Inbox/pending_review", "owner": "unknown", "quadrant": "共同未知", "reasons": ["route_target_unresolved"]},
+    "dated_without_valid_until": {"status": "pending_review", "target": "00-Inbox/pending_review", "owner": "unknown", "quadrant": "共同未知", "reasons": ["route_target_unresolved"]},
+    "pointer_without_wikilink": {"status": "pending_review", "target": "00-Inbox/pending_review", "owner": "unknown", "quadrant": "共同未知", "reasons": ["route_target_unresolved"]},
+    "operational_outside_exception": {"status": "pending_review", "target": "00-Inbox/pending_review", "owner": "unknown", "quadrant": "共同未知", "reasons": ["route_target_unresolved"]},
+    "malformed_frontmatter": {"status": "pending_review", "target": "00-Inbox/pending_review", "owner": "unknown", "quadrant": "共同未知", "reasons": ["route_target_unresolved"]},
+    "unknown_owner": {"status": "route", "target": "10-Projects/nobody", "owner": "nobody", "quadrant": "共同已知", "reasons": ["explicit owner"]},
+    "confidence_below_threshold": {"status": "pending_review", "target": "00-Inbox/pending_review", "owner": "unknown", "quadrant": "共同未知", "reasons": ["capture_pending_review", "confidence below threshold"]},
+    "project_in_area_path": {"status": "route", "target": "20-Areas", "owner": "unknown", "quadrant": "共同已知", "reasons": ["existing root"]},
+    "plan_outside_allowed": {"status": "route", "target": "10-Projects/alpha", "owner": "alpha", "quadrant": "共同已知", "reasons": ["project path"]},
+    "path_traversal": {"status": "pending_review", "target": "00-Inbox/pending_review", "owner": "unknown", "quadrant": "共同未知", "reasons": ["route_target_unresolved"]},
+    "archive_outside_archive_root": {"status": "pending_review", "target": "00-Inbox/pending_review", "owner": "unknown", "quadrant": "共同未知", "reasons": ["route_target_unresolved"]},
+    "orphan_link": {"status": "pending_review", "target": "00-Inbox/pending_review", "owner": "unknown", "quadrant": "共同未知", "reasons": ["route_target_unresolved"]},
+    "stale_dated_note": {"status": "pending_review", "target": "00-Inbox/pending_review", "owner": "unknown", "quadrant": "共同未知", "reasons": ["route_target_unresolved"]},
+    "supersedes_missing_target": {"status": "pending_review", "target": "00-Inbox/pending_review", "owner": "unknown", "quadrant": "共同未知", "reasons": ["route_target_unresolved"]},
+    "conflict_pair": {"status": "pending_review", "target": "00-Inbox/pending_review", "owner": "unknown", "quadrant": "共同未知", "reasons": ["route_target_unresolved"]},
+    "duplicate_canonical_title": {"status": "pending_review", "target": "00-Inbox/pending_review", "owner": "unknown", "quadrant": "共同未知", "reasons": ["route_target_unresolved"]},
+    "invalid_backlink_target": {"status": "pending_review", "target": "00-Inbox/pending_review", "owner": "unknown", "quadrant": "共同未知", "reasons": ["route_target_unresolved"]}
+  },
+  "freshness_cases": {
+    "missing_valid_until": {
+      "relative_path": "20-Areas/missing-valid-until.md",
+      "content": "---\nokm: dated\ntitle: Missing Date\ncreated: 2026-08-03\ntags: [freshness, audit, missing]\nstatus: active\nkind: knowledge\n---\n# Note",
+      "expected_error": "missing_valid_until"
+    },
+    "invalid_valid_until": {
+      "relative_path": "20-Areas/invalid-valid-until.md",
+      "content": "---\nokm: dated\ntitle: Invalid Date\ncreated: 2026-08-03\ntags: [freshness, audit, invalid]\nstatus: active\nkind: knowledge\nvalid_until: 2026-W32-1\n---\n# Note",
+      "expected_error": "invalid_valid_until"
+    },
+    "stale_dated_note": {
+      "relative_path": "20-Areas/stale-dated-note.md",
+      "content": "---\nokm: dated\ntitle: Stale Date\ncreated: 2020-01-01\ntags: [freshness, audit, stale]\nstatus: active\nkind: knowledge\nvalid_until: 2020-01-02\n---\n# Note",
+      "expected_error": "stale_dated_note"
+    },
+    "pointer_missing_wikilink": {
+      "relative_path": "30-Resources/pointer-missing-link.md",
+      "content": "---\nokm: pointer\ntitle: Missing Link\ncreated: 2026-08-03\ntags: [freshness, audit, pointer]\nstatus: active\nkind: knowledge\n---\nNo link.",
+      "expected_error": "pointer_missing_wikilink"
+    }
+  }
+}
