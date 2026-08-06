@@ -547,9 +547,11 @@ def _record_authorizes(value, key, capability, target, operation, record):
         if record.get("policy_digest") and record.get("policy_digest") != current_policy_digest:
             return False
     if capability == "writing":
-        if record.get("target_bound") and target not in (record.get("remaining_targets") or []):
+        if record.get("remaining_uses") != 1:
             return False
-        return record.get("remaining_uses") == 1 and _is_inbox_capture(target, vaults)
+        if record.get("target_bound"):
+            return target in (record.get("remaining_targets") or [])
+        return _is_inbox_capture(target, vaults)
     manifest_id = record.get("manifest_id")
     if not isinstance(manifest_id, str) or not _SHA256.fullmatch(manifest_id):
         return False

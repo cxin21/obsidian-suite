@@ -68,7 +68,7 @@ Hook 只覆盖 Codex 的 `apply_patch`、`Edit` 和 `Write` 事件；Shell 直�
 
 | 技能 | 用途 |
 |---|---|
-| `obsidian-suite:writing` | 创建带完整 frontmatter 的 `00-Inbox/unprocessed/` 捕获。 |
+| `obsidian-suite:writing` | 创建带完整 frontmatter 的捕获：默认写入 `00-Inbox/unprocessed/`，用户显式指定正式 PARA 目标时直接创建到该目标。 |
 | `obsidian-suite:lifecycle` | 对已接受的生命周期 manifest 执行分类和可回滚维护。 |
 | `obsidian-suite:link` | 生成 backlink、wikilink 和 MOC 建议，并通过 manifest 应用。 |
 | `obsidian-suite:recall` | 在有界读取预算内召回 canonical、related、freshness、conflict 和 gap 证据。 |

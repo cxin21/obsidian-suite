@@ -493,7 +493,7 @@ def _link_noclobber(source, target, safety_root, error):
     except OSError as exc:
         if exc.errno in {errno.EEXIST, errno.EACCES, errno.EPERM} and os.path.lexists(target):
             raise ValueError(error) from exc
-        raise ValueError("noclobber_install_failed") from exc
+        raise ValueError("noclobber_install_failed:" + str(exc.errno)) from exc
 
 
 def _install_bytes_noclobber(target, content, safety_root, error):
@@ -569,6 +569,7 @@ def _remove_claimed(target, expected_hash, safety_root, drift_error):
 
 
 def _move_claimed(source, target, expected_hash, safety_root, operation_id):
+    _ensure_safe_parent(safety_root, target)
     claim = _claim_verified(source, expected_hash, safety_root, "source_drift:" + operation_id)
     try:
         _link_noclobber(claim, target, safety_root, "target_drift:" + operation_id)

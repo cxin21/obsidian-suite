@@ -74,7 +74,7 @@
     "operational_kinds": ["log", "report", "test-report", "index", "readme"]
   },
   "capabilities": {
-    "writing": ["create_inbox"],
+    "writing": ["create_inbox", "create_formal_target"],
     "lifecycle": ["move", "archive", "supersede"],
     "link": ["add_backlink", "update_moc"],
     "rollback": ["restore_manifest"]

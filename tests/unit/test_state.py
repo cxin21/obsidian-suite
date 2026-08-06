@@ -133,6 +133,27 @@ class StateTest(unittest.TestCase):
         self.assertRegex(record["policy_digest"], r"^[0-9a-f]{64}$")
         self.assertFalse(state.has_capability("writing", second, "create"))
         self.assertTrue(state.has_capability("writing", first, "create"))
+    def test_writing_capability_bound_to_explicit_formal_target_creates_there_once(self):
+        target = self._path("10-Projects/alpha/explicit.md")
+        other = self._path("10-Projects/alpha/other.md")
+        record = state.drop_capability("writing", allowed_targets=[target])
+
+        self.assertTrue(record["target_bound"])
+        self.assertFalse(state.has_capability("writing", other, "create"))
+        self.assertTrue(state.has_capability("writing", target, "create"))
+        self.assertFalse(state.has_capability("writing", target, "create"))
+
+    def test_writing_capability_unbound_still_denies_formal_directory_create(self):
+        state.drop_capability("writing")
+
+        self.assertFalse(
+            state.has_capability("writing", self._path("20-Areas/formal.md"), "create")
+        )
+        self.assertTrue(
+            state.has_capability(
+                "writing", self._path("00-Inbox/unprocessed/new.md"), "create"
+            )
+        )
 
     def test_lifecycle_capability_requires_manifest(self):
         with self.assertRaisesRegex(ValueError, "manifest_required"):

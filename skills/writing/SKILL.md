@@ -1,12 +1,12 @@
 ---
 name: writing
-description: "记一下/写个笔记 -> 生成完整 frontmatter，并创建一个受治理的 vault Inbox capture。"
+description: "记一下/写个笔记 -> 生成完整 frontmatter，并创建一个受治理的 vault capture。默认写入 Inbox；用户显式指定正式 PARA 目标时直接创建到该目标。"
 trigger: UserPromptSubmit detects capture intent such as 记一下, 写个笔记, or 保存.
 ---
 
 # obsidian-suite:writing
 
-Use this skill for a new note capture. It creates one note under `<vault>/00-Inbox/unprocessed/`; it does not classify into a formal PARA directory.
+Use this skill for a new note capture. By default it creates one note under `<vault>/00-Inbox/unprocessed/`. When the user explicitly names a target under a formal PARA directory, it creates the note directly at that target after the same validation; it never picks a formal destination on its own.
 
 Fast path: `capture -> classify -> validate -> canonical candidate or pending review`.
 
@@ -23,7 +23,7 @@ python hooks/lib/mark.py drop --capability writing
 python hooks/lib/mark.py drop --capability writing --target <absolute-target>
 ```
 
-The capability permits one `create` under `00-Inbox` and is consumed on success. It does not permit Edit, MultiEdit, cross-vault access, or a formal-directory create. There is no global TTL authorization.
+The capability permits exactly one `create` and is consumed on success. Without `--target` it allows that one create under `00-Inbox` only. With `--target <absolute-target>` it binds the one create to exactly that target, including a formal PARA directory the user explicitly named. It does not permit Edit, MultiEdit, or cross-vault access. There is no global TTL authorization.
 
 A historical timestamp-shaped record remains as legacy Inbox-only compatibility for one Inbox create. Do not rely on that compatibility for new workflows.
 
@@ -32,9 +32,9 @@ A historical timestamp-shaped record remains as legacy Inbox-only compatibility 
 1. Resolve the configured vault from `OBSIDIAN_VAULT_PATH` or upward `.obsidian/` discovery.
 2. Search for an existing canonical note before creating a duplicate.
 3. Prepare complete frontmatter and content.
-4. Resolve the final target, then drop the writing capability immediately before the Write with that exact target.
-5. Create `<vault>/00-Inbox/unprocessed/YYYY-MM-DD-{slug}.md`.
-6. Report the created path; lifecycle routing remains a separate reviewed action.
+4. Resolve the final target: if the user explicitly supplied a target under a formal PARA root (`10-Projects/`, `20-Areas/`, `30-Resources/`), use that exact target; otherwise default to `<vault>/00-Inbox/unprocessed/YYYY-MM-DD-{slug}.md`. Target precedence: explicit user target > Inbox default > advisory route.
+5. Drop the writing capability with that exact target immediately before the Write, then create the note there.
+6. Report the created path; for notes that land in the Inbox, lifecycle routing remains a separate reviewed action.
 
 Minimum frontmatter:
 
@@ -66,7 +66,7 @@ Hard constraints block; routing and enrichment remain advisory by default. The f
 
 ## Boundaries
 
-- Do not write directly to formal directories.
+- Do not write to formal directories unless the user explicitly supplied that exact target; never choose a formal target yourself.
 - Do not create MOCs or backlinks implicitly.
 - Do not store change/evidence/log operational material in the knowledge layer.
 - Do not integrate capture with claude-mem; `obsidian-backfill` remains separate.

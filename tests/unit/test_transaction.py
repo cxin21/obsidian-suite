@@ -161,6 +161,36 @@ class TransactionTest(unittest.TestCase):
             any(name.startswith(".transaction-") for name in os.listdir(self._path("nested/notes")))
         )
 
+    def test_apply_move_creates_missing_target_parent_directory(self):
+        manifest = transaction.build_manifest(
+            self.vault,
+            [
+                {
+                    "operation_id": "10-move",
+                    "type": "move",
+                    "source": "nested/notes/move.md",
+                    "target": "deep/new-parent/moved.md",
+                }
+            ],
+            1,
+            "shared_known",
+            0.91,
+        )
+        backup = self._backup()
+
+        applied = transaction.apply_manifest(self.vault, manifest, backup)
+
+        self.assertFalse(os.path.exists(self._path("nested/notes/move.md")))
+        self.assertEqual(self._read("deep/new-parent/moved.md"), "move me\n")
+        self.assertEqual(applied["audit"][-1]["event"], "applied")
+        self.assertEqual(transaction.verify_manifest(self.vault, applied)["ok"], True)
+
+        rolled_back = transaction.rollback_manifest(self.vault, backup)
+
+        self.assertEqual(rolled_back["status"], "rolled_back")
+        self.assertEqual(self._read("nested/notes/move.md"), "move me\n")
+        self.assertFalse(os.path.exists(self._path("deep/new-parent/moved.md")))
+
     def test_manifest_files_are_created_once_and_never_rewritten(self):
         manifest = transaction.build_manifest(
             self.vault, self._operations(), 1, "shared_known", 0.91
