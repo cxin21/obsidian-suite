@@ -107,6 +107,12 @@ accept_manifest(manifest, capability)
 drop_capability(capability, manifest_id, allowed_targets)
 has_capability(capability, target, operation)
 
+mark.py accept --capability <cap> --manifest-file <file>
+mark.py drop --capability <cap> --manifest <id>
+mark.py apply --manifest-file <file> [--backup-root <dir>]
+mark.py verify --manifest-file <applied.json>
+mark.py rollback --backup-root <dir> [--manifest <rollback-id>]
+
 build_manifest
 apply_manifest
 verify_manifest

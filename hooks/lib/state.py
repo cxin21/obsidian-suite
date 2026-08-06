@@ -629,6 +629,54 @@ def _consume_legacy_atomic(target, observed_timestamp):
         _release_claim(claim)
 
 
+def find_dropped_manifest_capability(manifest_id):
+    """Return the active dropped capability record for a manifest, or None."""
+    if not isinstance(manifest_id, str) or not _SHA256.fullmatch(manifest_id):
+        return None
+    value = load_state()
+    key = _load_capability_key(create=False)
+    for record in value.get("capabilities", []):
+        if (
+            isinstance(record, dict)
+            and record.get("manifest_id") == manifest_id
+            and record.get("capability") in MANIFEST_CAPABILITIES
+            and _record_is_authentic(key, record)
+        ):
+            return copy.deepcopy(record)
+    return None
+
+
+def consume_manifest_capability(manifest_id):
+    """Remove the entire dropped capability record after successful apply.
+
+    Unlike ``has_capability`` which consumes one target at a time for hook
+    writes, the CLI apply path applies all operations atomically, so the
+    complete record is consumed only after ``apply_manifest`` succeeds.
+    """
+    if not isinstance(manifest_id, str) or not _SHA256.fullmatch(manifest_id):
+        raise ValueError("capability_not_dropped:" + str(manifest_id))
+    with _state_transaction():
+        value = load_state()
+        key = _load_capability_key(create=False)
+        capabilities = value.get("capabilities", [])
+        index = None
+        for i, record in enumerate(capabilities):
+            if (
+                isinstance(record, dict)
+                and record.get("manifest_id") == manifest_id
+                and record.get("capability") in MANIFEST_CAPABILITIES
+                and _record_is_authentic(key, record)
+            ):
+                index = i
+                break
+        if index is None:
+            raise ValueError("capability_not_dropped:" + manifest_id)
+        capabilities.pop(index)
+        value["capabilities"] = capabilities
+        if not save_state(value):
+            raise OSError("capability_consume_failed")
+    return True
+
 def has_capability(capability, target, operation):
     if capability not in CAPABILITIES or operation not in CAPABILITY_OPERATIONS.get(capability, set()):
         return False

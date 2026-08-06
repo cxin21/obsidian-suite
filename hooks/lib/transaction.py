@@ -283,6 +283,7 @@ def _manifest_payload(manifest):
     payload.pop("manifest_id", None)
     payload.pop("applied_digest", None)
     payload.pop("applied_hmac_sha256", None)
+    payload.pop("backup_root", None)
     for operation in payload.get("operations", []):
         for key in _RUNTIME_OPERATION_KEYS:
             operation.pop(key, None)
@@ -430,7 +431,7 @@ def _canonical_backup(root, backup_root, must_exist):
     if not isinstance(backup_root, str) or not backup_root.strip():
         raise ValueError("invalid_backup_root")
     backup = os.path.abspath(backup_root)
-    if os.path.dirname(backup) != os.path.dirname(root) or backup == root:
+    if os.path.normcase(os.path.dirname(backup)) != os.path.normcase(os.path.dirname(root)) or os.path.normcase(backup) == os.path.normcase(root):
         raise ValueError("backup_not_sibling")
     if must_exist:
         if not os.path.isdir(backup):
@@ -770,9 +771,13 @@ def _read_registry(root, key, forbidden_paths=None):
             for line in handle:
                 if line.strip():
                     entry = json.loads(line)
-                    if not isinstance(entry, dict) or entry.get("event") != "registered":
+                    if not isinstance(entry, dict):
                         raise ValueError
-                    _validate_binding(entry.get("binding"), key, root=root)
+                    event_type = entry.get("event")
+                    if event_type == "registered":
+                        _validate_binding(entry.get("binding"), key, root=root)
+                    elif event_type not in {"completed", "rolled_back"}:
+                        raise ValueError
                     entries.append(entry)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
         if isinstance(exc, ValueError) and str(exc).startswith("untrusted_backup:"):
@@ -825,6 +830,18 @@ def _validate_backup_provenance(root, backup, key):
     if not registered:
         raise ValueError("untrusted_backup:not_registered")
     return marker
+
+
+def complete_transaction(root: str, manifest_id: str) -> None:
+    """Append a completed event to the vault transaction registry."""
+    root = _canonical_root(root)
+    key = _load_or_create_key(root)
+    created = datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+    _append_registry(
+        root,
+        key,
+        {"event": "completed", "manifest_id": manifest_id, "created": created},
+    )
 
 
 def apply_manifest(root: str, manifest: dict, backup_root: str) -> dict:
@@ -919,6 +936,7 @@ def apply_manifest(root: str, manifest: dict, backup_root: str) -> dict:
 
     applied_at = datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
     applied["audit"].append({"event": "applied", "created": applied_at})
+    applied["backup_root"] = os.path.normcase(backup)
     applied["applied_digest"] = _sha256_json(applied)
     applied["applied_hmac_sha256"] = _hmac_json(key, applied)
     _atomic_write_json(os.path.join(backup, "applied.json"), applied, backup)

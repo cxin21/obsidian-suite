@@ -27,9 +27,11 @@ Run from `${CLAUDE_PLUGIN_ROOT}`:
 ```powershell
 python hooks/lib/mark.py accept --capability lifecycle --manifest-file MANIFEST.json
 python hooks/lib/mark.py drop --capability lifecycle --manifest MANIFEST_ID
+python hooks/lib/mark.py apply --manifest-file MANIFEST.json [--backup-root <dir>] [--output <file>]
+python hooks/lib/mark.py verify --manifest-file MANIFEST.applied.json
 ```
 
-Acceptance binds the lifecycle capability to the current policy digest, exact target set, and each target's operation type. `create`, `edit`, `move`, and `restore` cannot authorize one another.
+Acceptance binds the lifecycle capability to the current policy digest, exact target set, and each target`s operation type. `apply` validates the dropped capability token, calls `transaction.apply_manifest`, records a `completed` event in the transaction journal, and consumes the capability so no zombie token remains. `verify` runs a non-mutating post-image check and exits non-zero on drift. `create`, `edit`, `move`, and `restore` cannot authorize one another.
 
 ## Reversible transaction
 
@@ -44,6 +46,7 @@ Run from `${CLAUDE_PLUGIN_ROOT}`:
 ```powershell
 python hooks/lib/mark.py accept --capability rollback --manifest-file MANIFEST.json
 python hooks/lib/mark.py drop --capability rollback --manifest MANIFEST_ID
+python hooks/lib/mark.py rollback --backup-root <backup-dir> [--manifest ROLLBACK_MANIFEST_ID]
 ```
 
 `rollback_manifest` is a low-level transaction API: it validates backup provenance and drift, but it does not inspect or consume state capability. The host adapter must consume the exact accepted rollback capability before invoking it; an agent or user-facing workflow must not call the low-level API directly.

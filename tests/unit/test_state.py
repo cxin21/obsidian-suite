@@ -431,5 +431,43 @@ class StateTest(unittest.TestCase):
         self.assertTrue(state.has_valid_skill_marker())
 
 
+    def test_find_dropped_manifest_capability_returns_matching_record(self):
+        manifest, _ = self._accept_create("lifecycle")
+        target = self._path("20-Areas/accepted.md")
+        dropped = state.drop_capability("lifecycle", manifest["manifest_id"], [target])
+
+        record = state.find_dropped_manifest_capability(manifest["manifest_id"])
+
+        self.assertIsNotNone(record)
+        self.assertEqual(record["capability"], "lifecycle")
+        self.assertEqual(record["manifest_id"], manifest["manifest_id"])
+        self.assertEqual(record["hmac_sha256"], dropped["hmac_sha256"])
+
+    def test_find_dropped_manifest_capability_returns_none_when_absent(self):
+        self.assertIsNone(state.find_dropped_manifest_capability("a" * 64))
+
+    def test_consume_manifest_capability_removes_entire_record(self):
+        manifest, _ = self._accept_create("lifecycle", relative="20-Areas/first.md")
+        target = self._path("20-Areas/first.md")
+        state.drop_capability("lifecycle", manifest["manifest_id"], [target])
+
+        state.consume_manifest_capability(manifest["manifest_id"])
+
+        self.assertIsNone(state.find_dropped_manifest_capability(manifest["manifest_id"]))
+        self.assertFalse(state.has_capability("lifecycle", target, "create"))
+
+    def test_consume_manifest_capability_rejects_unknown_manifest(self):
+        with self.assertRaisesRegex(ValueError, "capability_not_dropped"):
+            state.consume_manifest_capability("a" * 64)
+
+    def test_consume_manifest_capability_is_idempotent_after_consumption(self):
+        manifest, _ = self._accept_create("lifecycle")
+        target = self._path("20-Areas/accepted.md")
+        state.drop_capability("lifecycle", manifest["manifest_id"], [target])
+        state.consume_manifest_capability(manifest["manifest_id"])
+
+        with self.assertRaisesRegex(ValueError, "capability_not_dropped"):
+            state.consume_manifest_capability(manifest["manifest_id"])
+
 if __name__ == "__main__":
     unittest.main()

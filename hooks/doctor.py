@@ -90,17 +90,36 @@ def _transaction_check():
     pending = []
     try:
         for name in os.listdir(state_dir):
-            if name.startswith("transactions-") and name.endswith(".jsonl"):
-                path = os.path.join(state_dir, name)
-                with open(path, encoding="utf-8") as handle:
-                    for line in handle:
-                        try:
-                            event = json.loads(line)
-                        except json.JSONDecodeError:
-                            pending.append(name + ":malformed")
-                            continue
-                        if event.get("event") not in {"rolled_back", "completed"}:
-                            pending.append(name + ":" + str(event.get("event", "unknown")))
+            if not (name.startswith("transactions-") and name.endswith(".jsonl")):
+                continue
+            path = os.path.join(state_dir, name)
+            latest = {}
+            malformed = False
+            with open(path, encoding="utf-8") as handle:
+                for line in handle:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        event = json.loads(line)
+                    except json.JSONDecodeError:
+                        malformed = True
+                        continue
+                    if not isinstance(event, dict):
+                        malformed = True
+                        continue
+                    event_type = event.get("event", "unknown")
+                    manifest_id = (
+                        event.get("manifest_id")
+                        or (event.get("binding") or {}).get("manifest_id")
+                    )
+                    if manifest_id:
+                        latest[manifest_id] = event_type
+            if malformed:
+                pending.append(name + ":malformed")
+            for manifest_id, event_type in latest.items():
+                if event_type not in {"rolled_back", "completed"}:
+                    pending.append(name + ":" + manifest_id[:12] + ":" + event_type)
     except OSError:
         pending.append("transaction_state_unreadable")
     return {"pending": sorted(set(pending)), "ok": not pending}
